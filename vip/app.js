@@ -73,7 +73,18 @@
   let lastSpinWasWildcard = false;
   let recentParticipantWinners = [];
   let spinsSinceLastWin = {};
-  let suggestedNextSpinnerName = null;
+  let activeJudgeId = null;
+  let activeJudgeName = null;
+  let lastJudgeId = null;
+  let activeTargetId = null;
+  let activeTargetName = null;
+  let activeChallengeUsesJudgeRole = false;
+  let activeChallengeUsesTargetRole = false;
+  let completedChallengeTurnsCount = 0;
+  let hasSpokenInitialRules = false;
+  let neonRingPhase = 0;
+  let drumRollJudge = 0;
+  let drumRollTarget = 1.4;
   let cooldownChallengeIds = [];
   let nonRepeatHistoryIds = new Set();
 
@@ -216,6 +227,9 @@
     return raw
       .replace(/\*\*/g, '')
       .replace(/[*`~#|\\^=<>[\]{}"“”«»']/g, '')
+      .replace(/@?By4K\.app/gi, 'arroba bai cuatro ka punto app')
+      .replace(/\bBy4K\b/gi, 'bai cuatro ka')
+      .replace(/\b4K\b/gi, 'cuatro ka')
       .replace(/@/g, ' arroba ')
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
       .replace(/\s{2,}/g, ' ')
@@ -731,8 +745,56 @@
     syncTopAndBottomControlsUI();
     resizeWheelCanvas();
     renderFloatingBubbles();
+    renderRoleDrums(false);
     drawRouletteWheel();
+
+    // Si hay progreso previo en la mesa, preguntar Nueva Partida vs Continuar; si es nueva, dar guía breve
+    const hasPrev = participants.some((p) => (p.drinks || 0) > 0 || (p.completed || 0) > 0);
+    if (!isSoloSorteo && hasPrev) {
+      $('infoModalCard').innerHTML = `
+        <h3 style="font-size:16.5px;font-weight:900;color:var(--cyan);margin-bottom:8px;">🎉 ¿Nueva partida o continuar?</h3>
+        <p style="font-size:12.5px;line-height:1.45;color:var(--subtext);margin-bottom:14px;">
+          Hay copas y retos registrados de la partida anterior. ¿Quieren reiniciar el Podio a 0 para empezar una partida nueva o continuar donde iban?
+        </p>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-outline" type="button" style="flex:1;padding:10px;font-size:12.5px;" onclick="closeModal('infoModal')">Continuar</button>
+          <button class="btn-cyan" type="button" style="flex:1;padding:10px;font-size:12.5px;" onclick="startFreshVipParty()">Nueva Partida</button>
+        </div>
+      `;
+      $('infoModal').style.display = 'flex';
+    } else if (!isSoloSorteo && !hasSpokenInitialRules) {
+      speakInitialRulesGuide();
+    }
   }
+
+  function speakInitialRulesGuide() {
+    if (isSoloSorteo || hasSpokenInitialRules) return;
+    hasSpokenInitialRules = true;
+    setTimeout(() => {
+      speakText(
+        '¡Bienvenidos a Ruleta By4K! Pasen el celular a la derecha en cada turno o déjenlo en el centro. ' +
+        'En cada reto el visor elegirá un Juez para validar que se cumpla, y si cae Regla de la Mesa quien giró manda en el siguiente turno. ' +
+        'El mesero valida ayudas con su carné QR. ¡A girar!'
+      );
+    }, 650);
+  }
+
+  window.startFreshVipParty = function() {
+    participants.forEach((p) => { p.drinks = 0; p.completed = 0; });
+    completedChallengeTurnsCount = 0;
+    nonRepeatHistoryIds.clear();
+    eliminatedIds.clear();
+    activeJudgeId = null;
+    activeJudgeName = null;
+    activeTargetId = null;
+    activeTargetName = null;
+    lastJudgeId = null;
+    hasSpokenInitialRules = false;
+    closeModal('infoModal');
+    renderFloatingBubbles();
+    renderRoleDrums(false);
+    speakInitialRulesGuide();
+  };
 
   // --- REBANADAS Y FÍSICA PONDERADA JUSTA ---
   function getActiveSlices() {
@@ -770,9 +832,9 @@
           isWildcard: true,
           key: 'W:DICTADOR',
           icon: '👑',
-          title: 'El Dictador',
+          title: 'Regla de la Mesa',
           color: '#F59E0B',
-          description: '¡NUEVO DICTADOR! Quien giró la ruleta impone una regla obligatoria para toda la mesa durante una vuelta.'
+          description: '¡REGLA DE LA MESA! Quien giró la ruleta señala con el dedo quién debe cumplir el próximo reto sorteado.'
         });
       }
     }
@@ -901,12 +963,79 @@
       ctx.fill();
     }
 
-    // Aro exterior luminoso
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = visualTheme === 'day' ? '#0284c7' : '#00f0ff';
-    ctx.stroke();
+    // Aro exterior luminoso (Tornasol Neón con destellos orbitales en tema Neón)
+    if (visualTheme === 'neon') {
+      const rRing = radius + 2;
+      let strokeGrad = '#00f0ff';
+      if (typeof ctx.createConicGradient === 'function') {
+        const cg = ctx.createConicGradient(neonRingPhase, cx, cy);
+        cg.addColorStop(0.00, '#00f0ff');
+        cg.addColorStop(0.22, '#ff007f');
+        cg.addColorStop(0.45, '#8b5cf6');
+        cg.addColorStop(0.70, '#00ff88');
+        cg.addColorStop(0.88, '#ffd700');
+        cg.addColorStop(1.00, '#00f0ff');
+        strokeGrad = cg;
+      }
+
+      // Halo suave liviano sin shadowBlur costoso
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
+      ctx.lineWidth = isSpinning ? 8.5 : 6.5;
+      ctx.globalAlpha = isSpinning ? 0.25 : 0.18;
+      ctx.strokeStyle = strokeGrad;
+      ctx.stroke();
+
+      // Núcleo nítido tornasol
+      ctx.beginPath();
+      ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
+      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = strokeGrad;
+      ctx.stroke();
+
+      // 3 destellos orbitales sutiles (estela corta + estrella fina ✦)
+      const sparkles = [
+        { off: 0, col: '#00f0ff' },
+        { off: 2.094, col: '#ff007f' },
+        { off: 4.188, col: '#ffd700' }
+      ];
+      sparkles.forEach((sp, idx) => {
+        const a = neonRingPhase * 1.15 + sp.off;
+        const tw = 0.55 + 0.45 * Math.sin(neonRingPhase * 4.5 + idx * 2.1);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rRing, a - 0.32, a);
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = 0.55 * tw;
+        ctx.strokeStyle = sp.col;
+        ctx.stroke();
+
+        const sx = cx + Math.cos(a) * rRing;
+        const sy = cy + Math.sin(a) * rRing;
+        const arm = (isSpinning ? 6.5 : 5.2) * (0.75 + 0.35 * tw);
+        ctx.globalAlpha = 0.88 * tw;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx - arm, sy); ctx.lineTo(sx + arm, sy);
+        ctx.moveTo(sx, sy - arm); ctx.lineTo(sx, sy + arm);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      });
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = visualTheme === 'day' ? '#0284c7' : '#64748b';
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -993,8 +1122,6 @@
       spinsSinceLastWin[pid] = 0;
       recentParticipantWinners.push(pid);
       if (recentParticipantWinners.length > 2) recentParticipantWinners.shift();
-      suggestedNextSpinnerName = winningSlice.participant.name;
-      $('lblTurnHint').textContent = `🖐️ Siguiente en girar: ${suggestedNextSpinnerName}`;
     }
 
     sfxVictory.currentTime = 0;
@@ -1002,19 +1129,35 @@
 
     if (isSoloSorteo) {
       currentChallenge = null;
+      activeJudgeId = null;
+      activeJudgeName = null;
+      activeTargetId = null;
+      activeTargetName = null;
+      activeChallengeUsesJudgeRole = false;
+      activeChallengeUsesTargetRole = false;
       renderWinnerModal();
       return;
     }
 
     if (winningSlice.isWildcard) {
       currentChallenge = null;
+      activeJudgeId = null;
+      activeJudgeName = null;
+      activeTargetId = null;
+      activeTargetName = null;
+      activeChallengeUsesJudgeRole = false;
+      activeChallengeUsesTargetRole = false;
       formattedChallengeText = winningSlice.description;
+      renderRoleDrums(false);
+      renderFloatingBubbles();
       renderWinnerModal();
       setTimeout(() => speakText(formattedChallengeText), 320);
     } else {
       prepareVipChallengeForWinner(winningSlice.participant);
+      renderRoleDrums(false);
+      renderFloatingBubbles();
       renderWinnerModal();
-      setTimeout(() => speakText(formattedChallengeText), 380);
+      setTimeout(() => speakText(formattedChallengeText), 240);
     }
   }
 
@@ -1060,10 +1203,33 @@
     cooldownChallengeIds.push(chosen.id);
     if (cooldownChallengeIds.length > 5) cooldownChallengeIds.shift();
 
-    const others = participants.filter((p) => p.active && p.id !== winner.id);
-    const target = others.length > 0 ? others[Math.floor(Math.random() * others.length)] : null;
-    const thirds = others.filter((p) => !target || p.id !== target.id);
-    const judgeName = thirds.length > 0 ? thirds[Math.floor(Math.random() * thirds.length)].name : 'la mesa';
+    const activeAll = participants.filter((p) => p.active);
+    const others = activeAll.filter((p) => p.id !== winner.id);
+    activeChallengeUsesTargetRole = chosen.text.includes('{objetivo}');
+    activeChallengeUsesJudgeRole = chosen.text.includes('{rol_juez}');
+
+    const target = (activeChallengeUsesTargetRole && others.length > 0)
+      ? others[Math.floor(Math.random() * others.length)]
+      : null;
+    activeTargetId = target ? target.id : null;
+    activeTargetName = target ? target.name : null;
+
+    let judgeObj = null;
+    if (activeAll.length >= 3) {
+      const thirds = others.filter((p) => !target || p.id !== target.id);
+      if (thirds.length > 0) {
+        const nonRep = thirds.filter((p) => p.id !== lastJudgeId);
+        const poolJ = nonRep.length > 0 ? nonRep : thirds;
+        judgeObj = poolJ[Math.floor(Math.random() * poolJ.length)];
+        lastJudgeId = judgeObj.id;
+      }
+    } else if (activeAll.length === 2 && !activeChallengeUsesTargetRole && others.length > 0) {
+      judgeObj = others[0];
+    }
+
+    activeJudgeId = judgeObj ? judgeObj.id : null;
+    activeJudgeName = judgeObj ? judgeObj.name : null;
+    const judgeName = activeJudgeName || 'la mesa';
 
     formattedChallengeText = formatChallengeTokens(chosen.text, winner.name, target?.name, judgeName);
 
@@ -1099,27 +1265,14 @@
   function formatChallengeTokens(raw, winnerName, targetName, judgeName) {
     let txt = raw
       .replace(/\{jugador\}/g, winnerName)
-      .replace(/\{objetivo\}/g, targetName || 'alguien de la mesa');
-
-    if (activeSession?.usePhysicalTokens) {
-      txt = txt
-        .replace(/\{rol_juez\}/g, 'el portador del Pin Rey de la Mesa')
-        .replace(/\{accion_giro\}/g, 'El Rey de la Mesa presiona GIRAR')
-        .replace(/\{mecanica_salvavidas\}/g, 'coloca tu Pin Escudo en el centro de la mesa o llama al mesero')
-        .replace(/\{mecanica_desempate\}/g, 'lancen la Moneda 3D de la mesa (Bebes Tú / Bebe la Mesa)')
-        .replace(/\{mecanica_veto\}/g, 'entreguen la Ficha de Veto al centro de la mesa')
-        .replace(/\{mecanica_duelo\}/g, 'arroja la Ficha Duelo 1 vs 1 frente a tu rival')
-        .replace(/\{mecanica_doble\}/g, 'coloca la Ficha de Ronda Doble en el centro (¡castigo duplicado!)');
-    } else {
-      txt = txt
-        .replace(/\{rol_juez\}/g, judgeName || 'la mesa')
-        .replace(/\{accion_giro\}/g, `${winnerName} presiona GIRAR`)
-        .replace(/\{mecanica_salvavidas\}/g, 'pide un consumo al mesero y valida con su QR')
-        .replace(/\{mecanica_desempate\}/g, 'jueguen piedra, papel o tijera a 1 tiro')
-        .replace(/\{mecanica_veto\}/g, 'tomen 2 tragos de castigo para saltar el reto')
-        .replace(/\{mecanica_duelo\}/g, 'señala a tu rival y desafíalo a duelo directo')
-        .replace(/\{mecanica_doble\}/g, '¡Ronda Doble activada: se duplican los tragos del turno!');
-    }
+      .replace(/\{objetivo\}/g, targetName || 'alguien de la mesa')
+      .replace(/\{rol_juez\}/g, judgeName || 'la mesa')
+      .replace(/\{accion_giro\}/g, `${winnerName} presiona GIRAR`)
+      .replace(/\{mecanica_salvavidas\}/g, 'pide un consumo al mesero y valida con su QR')
+      .replace(/\{mecanica_desempate\}/g, 'jueguen piedra, papel o tijera a 1 tiro')
+      .replace(/\{mecanica_veto\}/g, 'tomen 2 tragos de castigo para saltar el reto')
+      .replace(/\{mecanica_duelo\}/g, 'señala a tu rival y desafíalo a duelo directo')
+      .replace(/\{mecanica_doble\}/g, '¡Ronda Doble activada: se duplican los tragos del turno!');
 
     const vars = activeSession?.variables || {};
     Object.keys(vars).forEach((k) => {
@@ -1152,6 +1305,86 @@
     if (l.includes('15 segundo') || l.includes('15s')) return 15;
     if (l.includes('5 segundo') || l.includes('5s')) return 5;
     return 10;
+  }
+
+  function buildRoleDrumsHtml(isModalView) {
+    const activeNames = participants.filter((p) => p.active).map((p) => p.name);
+    const isDuo = activeNames.length === 2;
+    const list = activeNames.length > 0 ? activeNames : ['Mesa'];
+
+    function windowFor(rollVal, lockedName, fallback) {
+      if (!isSpinning || isModalView) {
+        if (!lockedName) return { prev: '', curr: fallback, next: '' };
+        const idx = list.indexOf(lockedName);
+        if (idx === -1 || list.length < 2) return { prev: '', curr: lockedName, next: '' };
+        return {
+          prev: list[(idx - 1 + list.length) % list.length],
+          curr: lockedName,
+          next: list[(idx + 1) % list.length]
+        };
+      }
+      const base = Math.floor(rollVal);
+      const n = list.length;
+      return {
+        prev: list[((base - 1) % n + n) % n],
+        curr: list[((base % n) + n) % n],
+        next: list[((base + 1) % n + n) % n]
+      };
+    }
+
+    let jOp = 0.80, jLbl = isSpinning ? '⚖️ JUEZ...' : '⚖️ JUEZ', jCls = '';
+    if (isModalView) {
+      if (isDuo && !activeJudgeName) { jOp = 0.40; jLbl = '🤝 MODO DÚO (1v1)'; }
+      else if (activeChallengeUsesJudgeRole && activeJudgeName) { jOp = 1.0; jLbl = '⚖️ JUEZ ACTIVO'; jCls = 'highlight-gold'; }
+      else { jOp = 0.90; jLbl = '⚖️ VEEDOR DEL TURNO'; }
+    } else if (activeChallengeUsesJudgeRole && activeJudgeName && !isSpinning) {
+      jOp = 1.0; jCls = 'highlight-gold';
+    }
+
+    let tOp = 0.40, tLbl = isSpinning ? '🎯 RIVAL...' : '🎯 RIVAL', tCls = '';
+    if (isModalView) {
+      if (activeChallengeUsesTargetRole && activeTargetName) { tOp = 1.0; tLbl = '🎯 RIVAL'; tCls = 'highlight-pink'; }
+      else { tOp = 0.40; tLbl = '🎯 SIN RIVAL'; }
+    } else if (activeChallengeUsesTargetRole && activeTargetName && !isSpinning) {
+      tOp = 1.0; tCls = 'highlight-pink';
+    }
+
+    const jw = windowFor(drumRollJudge, activeJudgeName, isDuo ? 'Mesa libre' : 'Rotativo');
+    const tw = windowFor(drumRollTarget, activeChallengeUsesTargetRole ? activeTargetName : null, '—');
+
+    return `
+      <div class="drum-box ${jCls}" style="opacity:${jOp};border-color:${jCls ? '#ffd700' : 'rgba(255,215,0,0.48)'};">
+        <div class="drum-label" style="color:#ffd700;">${jLbl}</div>
+        <div class="drum-window">
+          ${jw.prev ? `<div class="drum-prev">${jw.prev}</div>` : ''}
+          <div class="drum-curr">${jw.curr}</div>
+          ${jw.next ? `<div class="drum-next">${jw.next}</div>` : ''}
+        </div>
+      </div>
+      <div class="drum-box ${tCls}" style="opacity:${tOp};border-color:${tCls ? '#ff007f' : 'rgba(0,240,255,0.42)'};">
+        <div class="drum-label" style="color:${tCls ? '#ff007f' : '#00f0ff'};">${tLbl}</div>
+        <div class="drum-window">
+          ${tw.prev ? `<div class="drum-prev">${tw.prev}</div>` : ''}
+          <div class="drum-curr">${tw.curr}</div>
+          ${tw.next ? `<div class="drum-next">${tw.next}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderRoleDrums() {
+    const bar = $('roleDrumsBar');
+    const duoEl = $('duoModeHint');
+    if (!bar) return;
+    if (isSoloSorteo) {
+      bar.style.display = 'none';
+      if (duoEl) duoEl.style.display = 'none';
+      return;
+    }
+    bar.style.display = 'grid';
+    bar.innerHTML = buildRoleDrumsHtml(false);
+    const activeCount = participants.filter((p) => p.active).length;
+    if (duoEl) duoEl.style.display = activeCount === 2 ? 'block' : 'none';
   }
 
   // --- MODAL DE GANADOR (MINIMALISTA EN SOLO SORTEO / COMPLETO EN CON RETOS) ---
@@ -1213,6 +1446,8 @@
         </div>
       </div>
 
+      <div class="drums-bar" style="padding:0;margin:10px 0 8px;">${buildRoleDrumsHtml(true)}</div>
+
       <div class="challenge-box">${formattedChallengeText}</div>
 
       ${showTimer ? `
@@ -1222,16 +1457,22 @@
         </div>
       ` : ''}
 
-      <div style="display:flex;gap:8px;margin-bottom:9px;">
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
         ${p.swapsLeft > 0 ? `
           <button class="btn-outline" type="button" style="flex:1;padding:12px 8px;font-size:12.5px;" onclick="swapChallenge()">
             🔄 Cambiar (${p.swapsLeft})
           </button>
         ` : ''}
-        <button class="btn-gold" type="button" style="flex:1.2;background:var(--green);padding:12px 8px;font-size:12.5px;" onclick="dismissWinner(true)">
-          ✓ ¡Cumplido! (+${ch?.intensity || 1} 🍸)
+        <button class="btn-gold" type="button" style="flex:1.2;background:var(--green);padding:12px 8px;font-size:12px;" onclick="dismissWinner(true, false)">
+          ${activeJudgeName ? `✓ Cumplido (Juez OK • +${ch?.intensity || 1} 🍸)` : `✓ ¡Cumplido! (+${ch?.intensity || 1} 🍸)`}
         </button>
       </div>
+
+      ${activeJudgeName ? `
+        <button class="btn-outline" type="button" style="border-color:#ffd700;color:#ffd700;background:rgba(255,215,0,0.10);padding:10px;font-size:12px;margin-bottom:8px;" onclick="dismissWinner(true, true)">
+          ⚖️ Juez ${activeJudgeName}: No cumplió / Castigo (+${(ch?.intensity || 1) + 1} 🍸)
+        </button>
+      ` : ''}
 
       <button class="btn-outline" type="button" style="border-color:var(--green);color:var(--green);padding:10px;font-size:12.5px;" onclick="openSalvavidasWaiterScan()">
         📷 Salvar con Carné del Mesero
@@ -1272,14 +1513,24 @@
     speakText(formattedChallengeText);
   };
 
-  window.dismissWinner = function(completed) {
+  const JUDGE_TEN_TURN_PHRASES = [
+    '¡Ojo jueces! ¿Sí están validando bien o están dejando pasar las pruebas muy fácil? ¡Esta es la oportunidad de devolver todo lo que les han hecho!',
+    'Van diez rondas. Señores jueces, mano firme: ¡el que perdone trago hoy se pierde la revancha!',
+    '¡Alerta de jueces! ¿Están cobrando completos los retos o les dio pesar? ¡Hora de desquitarse con justicia!'
+  ];
+
+  window.dismissWinner = function(completed, judgePenalty = false) {
     clearInterval(challengeTimerInterval);
     stopSpeech();
     lastActivityPerf = performance.now();
+    let wasChallengeTurn = false;
     if (winningSlice && !winningSlice.isWildcard) {
       if (completed && currentChallenge) {
-        winningSlice.participant.drinks += currentChallenge.intensity || 1;
-        winningSlice.participant.completed += 1;
+        wasChallengeTurn = true;
+        const baseDrinks = currentChallenge.intensity || 1;
+        winningSlice.participant.drinks += judgePenalty ? (baseDrinks + 1) : baseDrinks;
+        if (!judgePenalty) winningSlice.participant.completed += 1;
+        completedChallengeTurnsCount += 1;
       }
       if (isEliminationMode) {
         eliminatedIds.add(winningSlice.participant.id);
@@ -1289,7 +1540,13 @@
     currentChallenge = null;
     closeModal('winnerModal');
     syncTopAndBottomControlsUI();
+    renderRoleDrums();
     drawRouletteWheel();
+
+    if (wasChallengeTurn && !isSoloSorteo && completedChallengeTurnsCount > 0 && completedChallengeTurnsCount % 10 === 0) {
+      const idx = ((completedChallengeTurnsCount / 10) - 1) % JUDGE_TEN_TURN_PHRASES.length;
+      setTimeout(() => speakText(JUDGE_TEN_TURN_PHRASES[idx]), 250);
+    }
   };
 
   window.openSalvavidasWaiterScan = function() {
@@ -1453,8 +1710,7 @@
   async function handleDecodedQrValue(rawVal) {
     stopQrScanner();
     if (qrScannerMode === 'bar') {
-      const useTokens = $('chkGateTokens').checked;
-      const res = await processRawVipPayload(rawVal, useTokens);
+      const res = await processRawVipPayload(rawVal, false);
       if (!res.ok) {
         $('gateError').textContent = res.error;
         $('gateError').style.display = 'block';
@@ -1550,15 +1806,23 @@
     if (!layer) return;
     const active = participants.filter((p) => p.active);
     layer.innerHTML = active.map((p, i) => {
+      const isJudge = !isSoloSorteo && activeJudgeId && p.id === activeJudgeId;
       const style = p.photoDataUrl
         ? `background-image:url('${p.photoDataUrl}');color:${p.color};`
         : `background:${p.color};color:${p.color};`;
-      return `<div class="floating-bubble" data-bidx="${i}" style="${style}">${p.photoDataUrl ? '' : `<span style="color:#fff;">${getInitials(p.name)}</span>`}</div>`;
+      const badge = isJudge ? `<span class="bubble-judge-badge">⚖️</span>` : '';
+      return `<div class="floating-bubble ${isJudge ? 'is-judge' : ''}" data-bidx="${i}" style="${style}">${p.photoDataUrl ? '' : `<span style="color:#fff;">${getInitials(p.name)}</span>`}${badge}</div>`;
     }).join('');
   }
 
+  let _lastAnimMs = 0;
+  let _lastDrumPaintMs = 0;
+
   function animateFloatingBubbles(now) {
     if (activeSession) {
+      const dt = _lastAnimMs ? Math.min(0.1, (now - _lastAnimMs) / 1000) : 0.016;
+      _lastAnimMs = now;
+
       const t = now * 0.00042;
       const nodes = document.querySelectorAll('.floating-bubble');
       const w = window.innerWidth;
@@ -1571,6 +1835,24 @@
         const y = Math.max(70, Math.min(h - 70, v * h - 26));
         el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       });
+
+      // Animar Aro Neón Tornasol sutil (solo en tema Neón)
+      if (visualTheme === 'neon') {
+        neonRingPhase = (neonRingPhase + dt * (isSpinning ? 2.3 : 0.72)) % (Math.PI * 2 * 1000);
+        if (!isSpinning) {
+          drawRouletteWheel();
+        }
+      }
+
+      // Girar los tambores simultáneamente mientras gira la ruleta grande
+      if (isSpinning && !isSoloSorteo) {
+        drumRollJudge += dt * 7.8;
+        drumRollTarget += dt * 10.2;
+        if (now - _lastDrumPaintMs > 75) {
+          _lastDrumPaintMs = now;
+          renderRoleDrums();
+        }
+      }
     }
     requestAnimationFrame(animateFloatingBubbles);
   }
@@ -1592,11 +1874,11 @@
     document.body.classList.toggle('theme-night', visualTheme === 'night');
 
     if (activeSession) {
-      $('btnBannerTokens').textContent = activeSession.usePhysicalTokens ? '🎖️ Fichas: ON' : '📱 Virtual';
       const bdgPic = $('bdgPicanteVip');
       bdgPic.textContent = activeSession.isPicanteVip ? 'ON' : 'OFF';
       bdgPic.className = `status-badge ${activeSession.isPicanteVip ? 'on' : ''}`;
     }
+    renderRoleDrums();
 
     const activeCount = participants.filter((p) => p.active).length;
     const remCount = participants.filter((p) => p.active && !eliminatedIds.has(p.id)).length;
@@ -1644,21 +1926,47 @@
 
     const ua = navigator.userAgent || '';
     const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    let isBrave = false;
+    try {
+      isBrave = !!(navigator.brave && (await navigator.brave.isBrave()));
+    } catch (_) {}
+    const isFirefox = /Firefox|FxiOS/i.test(ua);
+    const isCriOS = /CriOS/i.test(ua);
     const body = $('installGuideBody');
 
     if (isIOS) {
+      const iosBrowserName = isCriOS ? 'Chrome en iPhone' : (isBrave ? 'Brave en iPhone' : 'Safari');
       body.innerHTML = `
-        <p style="margin-bottom:10px;">Instala el acceso directo oficial de <strong>Ruleta By4K VIP</strong> en tu iPhone en 2 toques:</p>
-        <div class="plan-mini"><strong>1.</strong> Toca el botón <strong>Compartir</strong> <span style="color:var(--cyan);font-weight:900;">[ ↑ ]</span> en la barra inferior de Safari.</div>
+        <p style="margin-bottom:10px;">Instala el acceso directo oficial de <strong>Ruleta By4K VIP</strong> en tu iPhone (${iosBrowserName}):</p>
+        <div class="plan-mini"><strong>1.</strong> Toca el botón <strong>Compartir</strong> <span style="color:var(--cyan);font-weight:900;">[ ⎋ ]</span> ${isCriOS ? 'en la barra superior derecha' : 'en la barra inferior'}.</div>
         <div class="plan-mini"><strong>2.</strong> Desliza hacia abajo y selecciona <strong>"Agregar a pantalla de inicio" (➕)</strong>.</div>
         <div class="plan-mini"><strong>3.</strong> Pulsa <strong>"Agregar"</strong> arriba a la derecha ¡y listo!</div>
+        ${!isCriOS && /Instagram|WhatsApp|FBAN|FBAV/i.test(ua) ? `<p style="font-size:11.5px;color:#ffd700;margin-top:8px;">⚠️ Estás en un navegador interno: toca <strong>••• → Abrir en Safari</strong> primero.</p>` : ''}
+      `;
+    } else if (isBrave && isAndroid) {
+      const cleanUrl = window.location.href.replace(/^https?:\/\//, '');
+      const chromeIntent = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+      body.innerHTML = `
+        <p style="margin-bottom:10px;">Estás usando <strong>Brave en Android</strong> (Brave bloquea el aviso automático de instalación por privacidad):</p>
+        <div class="plan-mini"><strong>Opción 1 (Desde Brave):</strong> Toca el menú <strong>(⋮)</strong> → <strong>"Agregar a la pantalla principal"</strong> → <strong>"Instalar"</strong>.</div>
+        <div class="plan-mini"><strong>Opción 2 (Instalación rápida):</strong> Ábrela con 1 toque en Chrome para instalarla como App Web completa:</div>
+        <a href="${chromeIntent}" class="btn-cyan" style="display:block;text-align:center;text-decoration:none;margin-top:8px;padding:10px;border-radius:12px;font-weight:900;">
+          🌐 Abrir en Chrome e Instalar
+        </a>
+      `;
+    } else if (isFirefox && isAndroid) {
+      body.innerHTML = `
+        <p style="margin-bottom:10px;">Instala <strong>Ruleta By4K VIP</strong> en Firefox Android:</p>
+        <div class="plan-mini"><strong>1.</strong> Toca el menú de 3 puntos <strong>(⋮)</strong>.</div>
+        <div class="plan-mini"><strong>2.</strong> Selecciona <strong>"Instalar"</strong> o <strong>"Añadir a pantalla de inicio"</strong>.</div>
       `;
     } else {
       body.innerHTML = `
         <p style="margin-bottom:10px;">Para dejar <strong>Ruleta By4K VIP</strong> en la pantalla principal de tu celular:</p>
-        <div class="plan-mini"><strong>1.</strong> Toca el menú de 3 puntos <strong>(⋮)</strong> arriba a la derecha en Chrome.</div>
+        <div class="plan-mini"><strong>1.</strong> Toca el menú de 3 puntos <strong>(⋮)</strong> arriba a la derecha en tu navegador (Chrome, Edge, Opera o Samsung Internet).</div>
         <div class="plan-mini"><strong>2.</strong> Elige <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.</div>
-        <p style="font-size:11.5px;color:var(--subtext);margin-top:8px;">💡 ¿Quieres la App completa con 185 retos para casa y 4 voces? Descárgala en Google Play.</p>
+        <p style="font-size:11.5px;color:var(--subtext);margin-top:8px;">💡 ¿Quieres la App completa con 185 retos para casa y 4 voces? Descárgala en Android.</p>
       `;
     }
     $('installGuideModal').style.display = 'flex';
@@ -1750,12 +2058,6 @@
     $('btnInstallGate').addEventListener('click', handleInstallPwaClick);
     $('btnInstallTop').addEventListener('click', handleInstallPwaClick);
 
-    $('chkGateTokens').addEventListener('change', (e) => {
-      $('gateTokensSub').textContent = e.target.checked
-        ? 'Pin Rey, Escudo, Moneda 3D y Ficha de Veto'
-        : 'Modo 100% digital en pantalla';
-    });
-
     $('btnScanBarQr').addEventListener('click', () => {
       qrScannerMode = 'bar';
       $('lblScannerTitle').textContent = '📷 Escanear QR de Mesa VIP';
@@ -1764,7 +2066,7 @@
 
     $('btnValidateCode').addEventListener('click', async () => {
       const code = $('inpBackupCode').value;
-      const res = await processRawVipPayload(code, $('chkGateTokens').checked);
+      const res = await processRawVipPayload(code, false);
       if (!res.ok) {
         $('gateError').textContent = res.error;
         $('gateError').style.display = 'block';
@@ -1813,20 +2115,16 @@
 
     $('btnOpenTokensGuide').addEventListener('click', () => {
       $('infoModalCard').innerHTML = `
-        <h3 style="font-size:17px;font-weight:900;color:var(--gold);margin-bottom:8px;">🎖️ Fichas Físicas en Mesa</h3>
+        <h3 style="font-size:17px;font-weight:900;color:var(--gold);margin-bottom:8px;">⚖️ Zona VIP • 100% Digital</h3>
         <p style="font-size:12.5px;line-height:1.5;color:var(--subtext);margin-bottom:14px;">
-          Si tu mesa tiene el kit físico del bar deja <strong>Fichas: ON</strong> (Pin Rey, Pin Escudo, Moneda 3D y Ficha Duelo). Si juegan solo con el celular, cámbialo a <strong>📱 Virtual</strong> en el banner superior.
+          • <strong>🔄 Turnos en Ronda:</strong> Pasen el celular a la derecha en cada turno o déjenlo en el centro.<br>
+          • <strong>⚖️ Juez Rotativo:</strong> El visor elige al Juez de cada reto para validar cumplimiento o aplicar castigo (+1 🍸).<br>
+          • <strong>👑 Regla de la Mesa:</strong> Si sale el comodín dorado, quien giró decide el siguiente reto.<br>
+          • <strong>🪪 Carné del Mesero:</strong> Valida ayudas e inmunidad escaneando el QR del mesero en pantalla.
         </p>
-        <button class="btn-gold" type="button" onclick="closeModal('infoModal')">¡Listo!</button>
+        <button class="btn-gold" type="button" onclick="closeModal('infoModal')">¡Entendido!</button>
       `;
       $('infoModal').style.display = 'flex';
-    });
-
-    $('btnBannerTokens').addEventListener('click', () => {
-      if (!activeSession) return;
-      activeSession.usePhysicalTokens = !activeSession.usePhysicalTokens;
-      localStorage.setItem(LS_SESSION, JSON.stringify(activeSession));
-      syncTopAndBottomControlsUI();
     });
 
     // Salida voluntaria [ ✕ ]: Dispara voz @By4K.app + Podio + Confirmación
@@ -2010,7 +2308,7 @@
 
     if (urlPayload) {
       window.history.replaceState({}, document.title, window.location.pathname);
-      const res = await processRawVipPayload(urlPayload, true);
+      const res = await processRawVipPayload(urlPayload, false);
       if (res.ok) return;
     }
 

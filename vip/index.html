@@ -465,6 +465,113 @@
       opacity: 0.92;
       cursor: pointer;
     }
+    .drums-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      width: 100%;
+      max-width: 440px;
+      margin: 4px auto 2px;
+      padding: 0 6px;
+    }
+    .drum-box {
+      height: 50px;
+      border-radius: 11px;
+      background: rgba(14, 19, 34, 0.92);
+      border: 1.2px solid rgba(255, 215, 0, 0.5);
+      padding: 3px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: opacity 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+      overflow: hidden;
+    }
+    body.theme-day .drum-box {
+      background: rgba(255, 255, 255, 0.92);
+    }
+    .drum-box.highlight-gold {
+      border-color: #ffd700;
+      box-shadow: 0 0 12px rgba(255, 215, 0, 0.35);
+    }
+    .drum-box.highlight-pink {
+      border-color: #ff007f;
+      box-shadow: 0 0 12px rgba(255, 0, 127, 0.35);
+    }
+    .drum-label {
+      font-size: 8.5px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      line-height: 1;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .drum-window {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      line-height: 1.05;
+    }
+    .drum-window::before,
+    .drum-window::after {
+      content: '';
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .drum-window::before { top: 8px; }
+    .drum-window::after { bottom: 8px; }
+    .drum-prev, .drum-next {
+      font-size: 8.5px;
+      font-weight: 600;
+      opacity: 0.50;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .drum-curr {
+      font-size: 12.5px;
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .duo-hint {
+      text-align: center;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #ffd700;
+      margin-bottom: 2px;
+      display: none;
+    }
+    .floating-bubble.is-judge {
+      border: 2.8px solid #ffd700 !important;
+      box-shadow: 0 0 18px rgba(255, 215, 0, 0.85) !important;
+    }
+    .bubble-judge-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ffd700;
+      border: 1.5px solid #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      box-shadow: 0 0 8px rgba(255, 215, 0, 0.8);
+    }
     .wheel-pointer {
       position: absolute;
       top: -2px;
@@ -763,15 +870,7 @@
         </a>
       </div>
 
-      <!-- Switch Fichas Físicas -->
-      <div class="tokens-toggle-box">
-        <div>
-          <div style="font-size:13px;font-weight:800;color:#fff;">🎖️ Fichas Físicas en Mesa</div>
-          <div id="gateTokensSub" style="font-size:11px;color:#94a3b8;">Pin Rey, Escudo, Moneda 3D y Ficha de Veto</div>
-        </div>
-        <input id="chkGateTokens" type="checkbox" checked style="width:20px;height:20px;accent-color:#ffd700;cursor:pointer;">
-      </div>
-
+      <!-- Zona VIP 100% Digital -->
       <button id="btnScanBarQr" class="btn-gold" type="button">
         📷 Escanear Código QR de un Bar
       </button>
@@ -816,11 +915,11 @@
         </button>
       </div>
 
-      <!-- Fila 2: Podio + Consumo Responsable + Guía Fichas -->
+      <!-- Fila 2: Podio + Consumo Responsable + Guía Digital VIP -->
       <div id="topActionsRetos" class="top-row">
         <button id="btnOpenPodium" class="icon-action" type="button" title="Podio de la Noche">🏆</button>
         <button id="btnOpenLegal" class="icon-action" type="button" title="Consumo Responsable +18">🔞</button>
-        <button id="btnOpenTokensGuide" class="icon-action" type="button" title="Guía de Fichas VIP">🎖️</button>
+        <button id="btnOpenTokensGuide" class="icon-action" type="button" title="Guía 100% Digital VIP">⚖️</button>
       </div>
 
       <!-- Banner Dorado Activo con Contador Anti-Trampa y Salida [ ✕ ] -->
@@ -830,7 +929,6 @@
           <div id="lblActiveBarName" class="vip-bar-title">Bar VIP</div>
           <div id="lblRemainingTimer" class="vip-bar-timer">⏳ 12:00:00 restantes</div>
         </div>
-        <button id="btnBannerTokens" class="mini-token-btn" type="button">🎖️ Fichas: ON</button>
         <button id="btnVipExitX" class="vip-close-x" type="button" title="Salir de Zona VIP">✕</button>
       </div>
 
@@ -848,6 +946,10 @@
           <span id="lblBarNeonSign" class="bar-neon-sign">🍸 BAR VIP ✨</span>
         </div>
       </div>
+
+      <!-- Tambores Cilíndricos Simultáneos (⚖️ Juez 80% + 🎯 Rival 40%) -->
+      <div id="roleDrumsBar" class="drums-bar"></div>
+      <div id="duoModeHint" class="duo-hint">👥 Modo Dúo (2) • Recomendado 3+ para Juez completo</div>
 
       <!-- Lienzo Vectorial de la Ruleta -->
       <div id="wheelContainer" class="wheel-wrap">
@@ -967,7 +1069,7 @@
           <input id="chkBombWildcard" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--pink);">
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-size:13px;font-weight:700;">
-          <span>👑 Comodín El Dictador</span>
+          <span>👑 Comodín Regla de la Mesa</span>
           <input id="chkDictatorWildcard" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--gold);">
         </label>
       </div>
