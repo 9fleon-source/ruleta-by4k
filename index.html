@@ -495,6 +495,155 @@
       text-align: center;
     }
 
+    /* Pestañas interactivas de la Landing */
+    .landing-tabs-bar {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 18px auto 6px;
+      padding: 8px;
+      max-width: 820px;
+      background: rgba(19, 23, 39, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      backdrop-filter: blur(12px);
+    }
+
+    .ltab-btn {
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .ltab-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .ltab-btn.active {
+      color: #070811;
+      background: linear-gradient(90deg, var(--cyan), #6df7ff);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+    }
+
+    .tab-panel {
+      display: none;
+      animation: fadeTab 0.28s ease;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeTab {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+      margin-top: 20px;
+    }
+
+    .guide-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+    }
+
+    .guide-card h3 {
+      font-size: 1.06rem;
+      margin-bottom: 8px;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .guide-card p, .guide-card li {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.55;
+    }
+
+    .guide-card ul {
+      padding-left: 18px;
+      margin-top: 6px;
+      display: grid;
+      gap: 5px;
+    }
+
+    .pointer-showcase {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .pointer-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 14px;
+      text-align: center;
+    }
+
+    .pointer-item .tier-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+
+    .compare-wrap {
+      overflow-x: auto;
+      margin-top: 28px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 0.88rem;
+    }
+
+    .compare-table th, .compare-table td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      text-align: center;
+    }
+
+    .compare-table th:first-child, .compare-table td:first-child {
+      text-align: left;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .compare-table thead th {
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 0.86rem;
+      font-weight: 900;
+    }
+
+    .compare-table tr:last-child td {
+      border-bottom: none;
+    }
+
     @media (max-width: 820px) {
       .vip-banner {
         grid-template-columns: 1fr;
@@ -510,13 +659,14 @@
 
   <header>
     <div class="container nav">
-      <a href="#" class="brand">
+      <a href="#funciones" class="brand" onclick="openLandingTab('inicio', false)">
         <img src="logo.png" alt="Logo Ruleta By4K">
         <span>Ruleta By4K</span>
       </a>
       <nav class="nav-links">
-        <a href="#funciones" class="hide-mobile">Funciones</a>
-        <a href="#planes" class="hide-mobile">Planes</a>
+        <a href="#funciones" class="hide-mobile" onclick="openLandingTab('inicio', true)">Funciones</a>
+        <a href="#instrucciones" class="hide-mobile" onclick="openLandingTab('instrucciones', true)">📖 Instrucciones</a>
+        <a href="#planes" class="hide-mobile" onclick="openLandingTab('planes', true)">💎 Planes</a>
         <a href="vip/" style="color: var(--gold); font-weight: 800;">👑 Web App VIP</a>
         <a href="privacidad.html">Privacidad</a>
         <span class="age-pill">+18</span>
@@ -526,156 +676,343 @@
 
   <main>
     <!-- HERO -->
-    <section class="hero">
+    <section class="hero" style="padding-bottom: 24px;">
       <div class="container">
         <div class="logo-wrap">
           <img src="logo.png" alt="Icono Oficial Ruleta By4K" class="hero-logo">
         </div>
         <div>
-          <span class="eyebrow">🎉 Juego Social para Adultos (+18)</span>
+          <span class="eyebrow">🎉 Juego Social para Adultos (+18) • v5.2</span>
         </div>
         <h1>
           Prende cualquier reunión con <span class="gradient-text">Ruleta By4K</span>
         </h1>
         <p>
-          Gira la ruleta con físicas reales, supera retos sociales, confesiones y dinámicas picantes narradas por
-          4 voces humanas reales — en casa sin internet o gratis en la Zona VIP de nuestros bares aliados.
+          Gira la ruleta con físicas justas, elige entre <strong>4 selectores exclusivos</strong>, anima con botones de <strong>Euforia y Burla</strong>, juega con <strong>Juez y Rival rotativos</strong> y 4 voces humanas reales — en casa sin internet o gratis en la Zona VIP de bares aliados.
         </p>
         <div class="cta-group">
           <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.by4k.ruletasocial" target="_blank" rel="noopener">
-            ▶ Descargar en Google Play
+            ▶ Descargar App Android (Google Play)
           </a>
           <a class="btn btn-secondary" href="vip/" style="border-color: var(--gold); color: var(--gold);">
-            👑 Abrir / Instalar Web App VIP (Bares)
+            👑 Abrir Web App VIP (Bares)
           </a>
           <a class="btn btn-secondary" href="https://www.instagram.com/By4K.app" target="_blank" rel="noopener">
             📸 @By4K.app
           </a>
         </div>
-      </div>
-    </section>
 
-    <!-- FUNCIONES -->
-    <section id="funciones">
-      <div class="container">
-        <div class="section-header">
-          <h2>Diseñada para que nadie se quede mirando el celular</h2>
-          <p>Todo ocurre alrededor de la mesa con audio envolvente, humor y dinámicas grupales instantáneas.</p>
-        </div>
-        <div class="grid-4">
-          <div class="card">
-            <span class="card-icon">🎙️</span>
-            <h3>4 Voces Reales + Notas de Voz</h3>
-            <p>Julio, Mateo, Sofía y Valeria narran cada reto en voz alta después de sonar el saludo grabado por el jugador ganador.</p>
-          </div>
-          <div class="card">
-            <span class="card-icon">🍸</span>
-            <h3>3 Niveles de Intensidad</h3>
-            <p>Escala la noche a tu ritmo desde <strong>Chill</strong> y <strong>Calentando</strong> hasta <strong>Rave</strong>, con Modo Eliminación y comodines.</p>
-          </div>
-          <div class="card">
-            <span class="card-icon">🌙</span>
-            <h3>Día, Noche y Neón Rave</h3>
-            <p>Interfaz intuitiva con 8 sonidos de giro, fotos de participantes y funcionamiento 100% offline en Android.</p>
-          </div>
-          <div class="card">
-            <span class="card-icon">🏆</span>
-            <h3>Podio &amp; Hall of Fame</h3>
-            <p>Al cerrar la noche descubre quién fue el Alma de la Fiesta, el Tanque de la Noche y el Sobreviviente.</p>
-          </div>
+        <!-- BARRA DE PESTAÑAS INTERACTIVAS -->
+        <div class="landing-tabs-bar" role="tablist" aria-label="Secciones de Ruleta By4K">
+          <button class="ltab-btn active" data-tab="inicio" onclick="openLandingTab('inicio', false)">🏠 Inicio y Funciones</button>
+          <button class="ltab-btn" data-tab="instrucciones" onclick="openLandingTab('instrucciones', false)">📖 Instrucciones y Guía</button>
+          <button class="ltab-btn" data-tab="planes" onclick="openLandingTab('planes', false)">💎 Planes y Beneficios</button>
+          <button class="ltab-btn" data-tab="bares" onclick="openLandingTab('bares', false)">🍻 Zona VIP Bares</button>
         </div>
       </div>
     </section>
 
-    <!-- PLANES TRANSPARENTES -->
-    <section id="planes">
-      <div class="container">
-        <div class="section-header">
-          <h2>Planes 100% Claros, Sin Sorpresas</h2>
-          <p>Descárgala gratis y elige cómo jugar tus fiestas personales. Las compras se procesan de forma segura únicamente a través de Google Play.</p>
-        </div>
-
-        <div class="grid-3">
-          <!-- Gratis -->
-          <div class="plan-card">
-            <div class="plan-name">Nivel 1 • Rompehielos</div>
-            <div class="plan-price">Gratis <small>siempre</small></div>
-            <div class="plan-desc">Ideal para armar el parche, probar la ruleta y jugar en bares aliados.</div>
-            <ul class="plan-list">
-              <li><span class="check">✓</span> <span>Selección de 56 retos oficiales de máxima diversión para prender el ambiente.</span></li>
-              <li><span class="check">✓</span> <span>Modo Con Retos y Solo Sorteo en temas Neón, Día y Noche.</span></li>
-              <li><span class="check">✓</span> <span>2 voces reales incluidas (Julio y Sofía) + notas de voz.</span></li>
-              <li><span class="check">✓</span> <span>Hasta 3 retos personalizados por sala.</span></li>
-              <li><span class="check">✓</span> <span><strong>Acceso 100% gratis a Zona VIP</strong> escaneando el QR en bares aliados.</span></li>
-            </ul>
+    <!-- PESTAÑA 1: INICIO Y FUNCIONES -->
+    <div id="tab-inicio" class="tab-panel active">
+      <section id="funciones" style="padding-top: 26px;">
+        <div class="container">
+          <div class="section-header">
+            <h2>Diseñada para que nadie se quede mirando el celular</h2>
+            <p>Todo ocurre alrededor de la mesa con audio envolvente, humor y dinámicas grupales instantáneas.</p>
+          </div>
+          <div class="grid-4">
+            <div class="card">
+              <span class="card-icon">🎙️</span>
+              <h3>4 Voces Reales + Notas de Voz</h3>
+              <p>Julio, Mateo, Sofía y Valeria narran cada reto en cola secuencial sin solaparse, después del saludo grabado del ganador y con botón <strong>Repetir voz</strong>.</p>
+            </div>
+            <div class="card">
+              <span class="card-icon">⚖️</span>
+              <h3>Juez y Rival en Visor 3D</h3>
+              <p>Tambores cilíndricos con fotos grandes que rotan al <strong>Juez</strong> en todos los retos (puede sumar castigo +1 🍸) y activan al <strong>Rival</strong> en duelos o Regla de la Mesa.</p>
+            </div>
+            <div class="card">
+              <span class="card-icon">🎭</span>
+              <h3>Botones Euforia y Burla (Android)</h3>
+              <p>Anima con aplausos, ovación de estadio, airhorn o fanfarria (<strong>🎉 Euforia</strong>) y bromea con abucheos, trombón triste o grillos (<strong>😜 Burla</strong>): 5 sonidos c/u + Aleatorio.</p>
+            </div>
+            <div class="card">
+              <span class="card-icon">🏆</span>
+              <h3>Salón de la Fama y Deudas</h3>
+              <p>Lleva las copas cumplidas y el contador de <strong>shots pendientes</strong> con botón <strong>Saldar</strong> por jugador y reporte hablado cada 10 turnos.</p>
+            </div>
           </div>
 
-          <!-- Pase 48h -->
-          <div class="plan-card">
-            <div class="plan-name">Nivel 2 • Pase Fin de Semana</div>
-            <div class="plan-price">$4.000 <small>COP / 48 horas</small></div>
-            <div class="plan-desc">Perfecto para desbloquear absolutamente todo durante una fiesta o viaje de fin de semana.</div>
-            <ul class="plan-list">
-              <li><span class="check">✓</span> <span><strong>100% del catálogo (185 retos en 9 categorías)</strong> por 48 horas.</span></li>
-              <li><span class="check">✓</span> <span><strong>Modo Picante activado directo</strong> (30 retos sin códigos QR).</span></li>
-              <li><span class="check">✓</span> <span>Las <strong>4 voces reales completas</strong> (incluye Mateo y Valeria Paisa).</span></li>
-              <li><span class="check">✓</span> <span>Hasta 25 retos personalizados por sala.</span></li>
-              <li><span class="check">✓</span> <span>Sin banner promocional al abrir la app.</span></li>
-            </ul>
+          <div class="section-header" style="margin-top: 52px; margin-bottom: 18px;">
+            <h2>🎯 4 Selectores de Ruleta Personalizables</h2>
+            <p>Personaliza el puntero superior de tu ruleta en Configuración según tu plan de juego en Android.</p>
           </div>
-
-          <!-- PRO Indefinido -->
-          <div class="plan-card featured">
-            <span class="plan-badge">Mejor Valor</span>
-            <div class="plan-name">Nivel 2 • Modo Fiesta PRO</div>
-            <div class="plan-price">$9.900 <small>COP / pago único</small></div>
-            <div class="plan-desc">Un solo pago en tu cuenta de Google Play para tener la experiencia completa sin límite de tiempo.</div>
-            <ul class="plan-list">
-              <li><span class="check">✓</span> <span><strong>Los 185 retos completos para siempre</strong> en tus fiestas personales.</span></li>
-              <li><span class="check">✓</span> <span><strong>Modo Picante integrado sin QR</strong> de forma permanente.</span></li>
-              <li><span class="check">✓</span> <span>Las <strong>4 voces reales completas</strong> desbloqueadas.</span></li>
-              <li><span class="check">✓</span> <span>Hasta 25 retos personalizados y cero banner de apertura.</span></li>
-              <li><span class="check">✓</span> <span>Restauración automática de tu compra si cambias de teléfono Android.</span></li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="transparency-note">
-          💡 <strong>Transparencia total:</strong> Las compras en Google Play desbloquean el <strong>Modo Fiesta Completo</strong> para tus reuniones personales.
-          El modo <strong>Zona VIP de Bares</strong> no tiene ningún costo para el público y se activa escaneando el código QR físico en las mesas de los establecimientos aliados.
-        </div>
-      </div>
-    </section>
-
-    <!-- ZONA VIP BARES B2B -->
-    <section id="bares">
-      <div class="container">
-        <div class="vip-banner">
-          <div>
-            <span class="vip-tag">👑 Solución B2B para Establecimientos</span>
-            <h2>Lleva la Zona VIP de Ruleta By4K a las mesas de tu Bar</h2>
-            <p>
-              Convierte cada mesa en una experiencia interactiva que eleva la permanencia, dinamiza el consumo y posiciona tu marca en redes sociales.
-            </p>
-            <ul class="vip-points">
-              <li>✨ <strong>480 retos modulares VIP:</strong> Adaptados a tus cócteles insignia, cumpleaños, despecho, combos, cervezas, snacks y amenidades (bolirana, billar, karaoke, dardos y más).</li>
-              <li>📱 <strong>Web App PWA Instalable (Android &amp; iPhone):</strong> Tus clientes abren la Zona VIP al instante sin descargar apps pesadas y pueden instalarla en su inicio con 1 toque.</li>
-              <li>📊 <strong>Consolidado diario automático por bar:</strong> 1 solo renglón diario con giros, consumos estimados y atención de meseros por carné QR.</li>
-            </ul>
-          </div>
-          <div class="vip-cta-box">
-            <h3>¿Estás en un Bar Aliado ahora?</h3>
-            <p>Abre o instala la Web App VIP para escanear el código QR de tu mesa en Android o iPhone.</p>
-            <a class="btn btn-primary" href="vip/?install=1" style="width:100%;margin-bottom:12px;">
-              📲 Abrir / Instalar Web App VIP
-            </a>
-            <a class="btn btn-secondary" href="mailto:by4kinc@gmail.com?subject=Informacion%20Alianza%20Zona%20VIP%20-%20Ruleta%20By4K" style="width:100%;">
-              ✉️ Afiliar mi Bar (by4kinc@gmail.com)
-            </a>
+          <div class="pointer-showcase">
+            <div class="pointer-item">
+              <svg width="36" height="46" viewBox="0 0 36 46"><rect x="7" y="2" width="22" height="36" rx="11" fill="#00f0ff"/></svg>
+              <h3 style="font-size:1rem;margin-top:6px;">Actual (Clásico)</h3>
+              <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Diseño cian/azul moderno y limpio.</p>
+              <span class="tier-badge" style="background:rgba(0,255,136,0.16);color:var(--green);border:1px solid rgba(0,255,136,0.45);">Gratis</span>
+            </div>
+            <div class="pointer-item">
+              <svg width="38" height="46" viewBox="0 0 38 46"><defs><linearGradient id="wd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c88a4b"/><stop offset="60%" stop-color="#8b4d1d"/><stop offset="100%" stop-color="#4a220a"/></linearGradient></defs><path d="M7 6 Q19 0 31 6 Q35 13 30 26 L19 44 L8 26 Q3 13 7 6 Z" fill="url(#wd)" stroke="#e7b673" stroke-width="1.4"/><circle cx="19" cy="12" r="3.4" fill="#ffd87a" stroke="#3a1a07"/></svg>
+              <h3 style="font-size:1rem;margin-top:6px;">Madera Artesanal</h3>
+              <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Vetas talladas, barniz cálido y perno dorado.</p>
+              <span class="tier-badge" style="background:rgba(0,240,255,0.14);color:var(--cyan);border:1px solid rgba(0,240,255,0.45);">Pase 48h &amp; PRO</span>
+            </div>
+            <div class="pointer-item">
+              <svg width="38" height="46" viewBox="0 0 38 46"><defs><linearGradient id="ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff2ae5"/><stop offset="55%" stop-color="#00f0ff"/><stop offset="100%" stop-color="#ffffff"/></linearGradient></defs><path d="M6 4 L32 4 L34 13 L19 44 L4 13 Z" fill="url(#ng)" stroke="#ffffff" stroke-width="1.8" style="filter:drop-shadow(0 0 7px #ff2ae5)"/><polygon points="13,9 25,9 19,34" fill="#ffffff"/></svg>
+              <h3 style="font-size:1rem;margin-top:6px;">Neón Muy Luminoso</h3>
+              <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Doble halo fucsia-cian y núcleo incandescente.</p>
+              <span class="tier-badge" style="background:rgba(255,184,0,0.16);color:var(--gold);border:1px solid rgba(255,184,0,0.45);">PRO Vitalicio</span>
+            </div>
+            <div class="pointer-item">
+              <svg width="38" height="46" viewBox="0 0 38 46"><defs><linearGradient id="mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="45%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/></linearGradient></defs><path d="M6 4 Q19 0 32 4 L34 13 L19 44 L4 13 Z M13 13 L25 13 L19 31 Z" fill="url(#mt)" fill-rule="evenodd" stroke="#e2e8f0" stroke-width="1.3"/><circle cx="19" cy="7.5" r="2.6" fill="#fff" stroke="#334155"/></svg>
+              <h3 style="font-size:1rem;margin-top:6px;">Metal con Interior Hueco</h3>
+              <p style="font-size:0.82rem;color:var(--muted);margin-top:4px;">Acero cepillado con mirilla hueca para ver el gajo ganador.</p>
+              <span class="tier-badge" style="background:rgba(255,184,0,0.16);color:var(--gold);border:1px solid rgba(255,184,0,0.45);">PRO Vitalicio</span>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
+
+    <!-- PESTAÑA 2: INSTRUCCIONES Y GUÍA COMPLETA -->
+    <div id="tab-instrucciones" class="tab-panel">
+      <section id="instrucciones" style="padding-top: 26px;">
+        <div class="container">
+          <div class="section-header">
+            <h2>📖 Guía Completa: Todo lo que Puedes Hacer en Ruleta By4K</h2>
+            <p>Aprende en 2 minutos a dominar todos los modos, roles, comodines, reacciones y ajustes de la app.</p>
+          </div>
+
+          <div class="guide-grid">
+            <div class="guide-card">
+              <h3>🎡 1. Dos Modos de Juego + 3 Temas</h3>
+              <ul>
+                <li><strong>Con Retos:</strong> activa retos hablados, niveles de intensidad, Juez/Rival, comodines y Salón de la Fama.</li>
+                <li><strong>Solo Sorteo:</strong> limpia la pantalla para rifar quién paga la cuenta, quién maneja o cualquier sorteo rápido.</li>
+                <li><strong>3 Temas Visuales:</strong> alterna entre <strong>🎉 Neón</strong> (con Aro Tornasol 60 FPS), <strong>☀️ Día</strong> y <strong>🌙 Noche</strong> sin cambiar el modo de juego.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>👥 2. Participantes, Fotos y Notas de Voz</h3>
+              <ul>
+                <li>Abre <strong>Participantes</strong> para agregar nombres, foto de cámara/galería y grabar una <strong>nota de voz</strong> personalizada (se recorta el silencio automáticamente).</li>
+                <li>Usa <strong>🔀 Barajar</strong> para mezclar a los jugadores <em>y</em> cambiar también la posición de <strong>💣 Bomba Colectiva</strong> y <strong>👑 Regla de la Mesa</strong> dentro de la rueda.</li>
+                <li><strong>Modo Eliminación:</strong> saca temporalmente a quien ya jugó hasta completar la ronda; toca <strong>🔄 Restaurar elim.</strong> cuando quieras devolverlos a todos.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>⚖️ 3. Visor de Juez Rotativo y Rival</h3>
+              <ul>
+                <li>En todos los retos de <strong>Con Retos</strong> se elige un <strong>⚖️ Juez</strong> rotativo (con foto ampliada) que valida si se cumplió el reto.</li>
+                <li>Si no cumplen, el Juez puede presionar <strong>Castigo (+1 🍸)</strong>, sumando una deuda en el <strong>Salón de la Fama</strong>.</li>
+                <li>Cada <strong>10 turnos</strong> la voz recuerda al grupo quiénes tienen deudas pendientes y el Juez puede marcar <strong>Saldar</strong> en el Salón de la Fama.</li>
+                <li>En retos 1 vs 1 o al caer <strong>👑 Regla de la Mesa</strong>, se ilumina el tambor <strong>🎯 Rival</strong> con el objetivo señalado.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>🌶️ 4. Progresión Automática cada 15 min</h3>
+              <ul>
+                <li><strong>Min 0 a 15:</strong> Nivel 1 (<strong>🍸 Chill</strong>).</li>
+                <li><strong>Min 15:</strong> el borde luminoso y la voz sugieren subir a Nivel 2 (<strong>🍸🍸 Calentando</strong>).</li>
+                <li><strong>15 min después:</strong> sugiere subir a Nivel 3 (<strong>🍸🍸🍸 Rave</strong>).</li>
+                <li><strong>En Nivel 3:</strong> tras 15 min sugiere activar el <strong>🌶️ Modo Picante</strong> si hay confianza en el grupo.</li>
+                <li>En <strong>Modo Gratis</strong>, un aviso comercial breve al inicio y a los 30 min resume los beneficios de subir a 48h o PRO.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>🎭 5. Botones Euforia, Burla y Ajustes</h3>
+              <ul>
+                <li>En <strong>Pase 48h</strong> aparece <strong>🎉 Euforia</strong> y en <strong>PRO Vitalicio</strong> aparecen <strong>🎉 Euforia + 😜 Burla</strong> (ubicados en las esquinas libres de la ruleta y dentro de la tarjeta del reto, cómodos en vertical y horizontal).</li>
+                <li>En <strong>⚙️ Ajustes</strong> elige entre <strong>5 sonidos cómicos/entusiastas por botón</strong> o <strong>🎲 Aleatorio</strong>, ajusta el <strong>Volumen General de la App</strong>, el <strong>Selector de Ruleta</strong> (4 diseños) y el <strong>Cronómetro editable</strong> dentro de los retos con tiempo.</li>
+                <li>Dentro de cada reto puedes tocar <strong>🗣️ Repetir voz</strong> para escucharlo de nuevo sin solapar voces.</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h3>👑 6. Zona VIP en Bares y Cámara QR</h3>
+              <ul>
+                <li>En la <strong>App Android</strong>: toca <strong>👑 Zona VIP</strong> y apunta la cámara al QR de tu mesa (una voz breve te guía). El mesero desbloquea <strong>Picante VIP</strong> o <strong>Salvavidas</strong> con su carné QR.</li>
+                <li>En la <strong>Web App PWA (Android/iPhone)</strong>: puedes escanear el QR directo con la <strong>cámara normal de tu celular</strong> para entrar ya desbloqueado, o usar <strong>📷 Tomar Foto del QR</strong> si tu navegador bloqueó la cámara en vivo.</li>
+                <li>La <strong>App Android</strong> incluye ventajas exclusivas que no están en la PWA: botones Euforia y Burla, 4 selectores, 4 voces y Fiesta PRO fuera de bares.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- PESTAÑA 3: PLANES Y COMPARATIVA -->
+    <div id="tab-planes" class="tab-panel">
+      <section id="planes" style="padding-top: 26px;">
+        <div class="container">
+          <div class="section-header">
+            <h2>💎 Planes 100% Claros, Sin Sorpresas</h2>
+            <p>Compara exactamente qué incluye cada modo y elige el ideal para tus reuniones. Compras seguras solo por Google Play.</p>
+          </div>
+
+          <div class="grid-3">
+            <!-- Gratis -->
+            <div class="plan-card">
+              <div class="plan-name">Nivel 1 • Rompehielos</div>
+              <div class="plan-price">Gratis <small>siempre</small></div>
+              <div class="plan-desc">Ideal para probar la ruleta, jugar sorteos y entrar gratis a Zona VIP en bares aliados.</div>
+              <ul class="plan-list">
+                <li><span class="check">✓</span> <span><strong>56 retos oficiales</strong> de Nivel 1 en modo Con Retos + Solo Sorteo.</span></li>
+                <li><span class="check">✓</span> <span><strong>Selector Actual</strong> de la ruleta principal + 3 temas visuales.</span></li>
+                <li><span class="check">✓</span> <span><strong>2 voces reales</strong> (Julio y Sofía) + notas de voz + Juez rotativo.</span></li>
+                <li><span class="check">✓</span> <span>Hasta <strong>3 retos personalizados</strong> por sala.</span></li>
+                <li><span class="check">✓</span> <span><strong>Acceso 100% gratis a Zona VIP</strong> en bares aliados.</span></li>
+              </ul>
+            </div>
+
+            <!-- Pase 48h -->
+            <div class="plan-card">
+              <div class="plan-name">Nivel 2 • Pase Fiesta 48 Horas</div>
+              <div class="plan-price">$4.000 <small>COP / 48 horas</small></div>
+              <div class="plan-desc">Pago único sin renovación para prender todo el fin de semana con tus amigos.</div>
+              <ul class="plan-list">
+                <li><span class="check">✓</span> <span><strong>Los 185 retos completos</strong> (9 categorías) + <strong>Modo Picante ON/OFF</strong>.</span></li>
+                <li><span class="check">✓</span> <span><strong>Selector de Madera Artesanal</strong> desbloqueado (+ Actual).</span></li>
+                <li><span class="check">✓</span> <span><strong>Botón 🎉 Euforia</strong> con 5 sonidos configurables + Aleatorio.</span></li>
+                <li><span class="check">✓</span> <span>Las <strong>4 voces reales</strong> (incl. Mateo y Valeria Paisa) + 25 retos propios.</span></li>
+                <li><span class="check">✓</span> <span>Progresión guiada 15m/30m/Picante y <strong>cero publicidad</strong> al abrir.</span></li>
+              </ul>
+            </div>
+
+            <!-- PRO Indefinido -->
+            <div class="plan-card featured">
+              <span class="plan-badge">👑 Más Completo • Para Siempre</span>
+              <div class="plan-name">Nivel 2 • Modo Fiesta PRO Vitalicio</div>
+              <div class="plan-price">$9.900 <small>COP / pago único</small></div>
+              <div class="plan-desc">Un solo pago de por vida con absolutamente todos los selectores, sonidos y retos.</div>
+              <ul class="plan-list">
+                <li><span class="check">✓</span> <span><strong>Todo lo del Pase 48h para siempre</strong> (185 retos, Picante, 4 voces, 25 retos propios, 0 anuncios).</span></li>
+                <li><span class="check">✓</span> <span><strong>Los 4 Selectores</strong>: Actual, Madera, <strong>Neón Muy Luminoso</strong> y <strong>Metal Hueco</strong>.</span></li>
+                <li><span class="check">✓</span> <span><strong>Botones 🎉 Euforia + 😜 Burla completos</strong> (10 sonidos configurables + Aleatorio).</span></li>
+                <li><span class="check">✓</span> <span>Restauración automática en tu cuenta de Google Play si cambias de celular.</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- TABLA COMPARATIVA COMPLETA -->
+          <div class="compare-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Función / Beneficio</th>
+                  <th>Gratis ($0)</th>
+                  <th style="color:var(--cyan);">Pase 48h ($4.000)</th>
+                  <th style="color:var(--gold);">PRO Vitalicio ($9.900)</th>
+                  <th style="color:#ff6ec7;">Zona VIP Bar (PWA/App)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Catálogo de Retos</td>
+                  <td>56 retos</td>
+                  <td><strong>185 retos + Picante</strong></td>
+                  <td><strong>185 retos + Picante</strong></td>
+                  <td><strong>480 VIP + acompañantes</strong></td>
+                </tr>
+                <tr>
+                  <td>Selectores de la Ruleta</td>
+                  <td>Actual</td>
+                  <td>Actual + <strong>Madera</strong></td>
+                  <td><strong>Todos (4): Actual, Madera, Neón Glow, Metal Hueco</strong></td>
+                  <td>Actual (en PWA)</td>
+                </tr>
+                <tr>
+                  <td>Botón 🎉 Euforia (5 sonidos)</td>
+                  <td>—</td>
+                  <td>✅ Incluido</td>
+                  <td>✅ Incluido</td>
+                  <td>Solo en App Android</td>
+                </tr>
+                <tr>
+                  <td>Botón 😜 Burla (5 sonidos)</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>✅ Exclusivo Vitalicio</td>
+                  <td>Solo en App Android</td>
+                </tr>
+                <tr>
+                  <td>Voces Realistas Narradoras</td>
+                  <td>2 (Julio y Sofía)</td>
+                  <td><strong>4 Voces completas</strong></td>
+                  <td><strong>4 Voces completas</strong></td>
+                  <td>2 en PWA / 4 en App</td>
+                </tr>
+                <tr>
+                  <td>Retos Personalizados / Sala</td>
+                  <td>Hasta 3</td>
+                  <td>Hasta 25</td>
+                  <td>Hasta 25</td>
+                  <td>Catálogo del Bar</td>
+                </tr>
+                <tr>
+                  <td>Juez Rotativo, Salón Fama y Barajar Comodines</td>
+                  <td>✅ Sí</td>
+                  <td>✅ Sí</td>
+                  <td>✅ Sí</td>
+                  <td>✅ Sí (100% Digital)</td>
+                </tr>
+                <tr>
+                  <td>Anuncios de Apertura</td>
+                  <td>Banner ligero</td>
+                  <td>🚫 Cero anuncios</td>
+                  <td>🚫 Cero anuncios</td>
+                  <td>🚫 Cero anuncios</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="transparency-note">
+            💡 <strong>Transparencia total:</strong> Las compras en Google Play desbloquean el <strong>Modo Fiesta Completo</strong> para tus reuniones personales en Android.
+            La <strong>Zona VIP de Bares</strong> es gratuita para el público escaneando el código QR en mesas de bares aliados.
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- PESTAÑA 4: ZONA VIP BARES B2B -->
+    <div id="tab-bares" class="tab-panel">
+      <section id="bares" style="padding-top: 26px;">
+        <div class="container">
+          <div class="vip-banner">
+            <div>
+              <span class="vip-tag">👑 Solución B2B para Establecimientos</span>
+              <h2>Lleva la Zona VIP de Ruleta By4K a las mesas de tu Bar</h2>
+              <p>
+                Convierte cada mesa en una experiencia interactiva 100% digital que eleva la permanencia, dinamiza el consumo y posiciona tu marca en redes sociales.
+              </p>
+              <ul class="vip-points">
+                <li>✨ <strong>480 retos modulares VIP auditados:</strong> Adaptados a tus cócteles insignia, cumpleaños, despecho, combos, cervezas, snacks y amenidades (bolirana, billar, karaoke, dardos y más).</li>
+                <li>📱 <strong>Web App PWA Instalable (Android &amp; iPhone):</strong> Tus clientes escanean con la cámara normal de su celular o usan Foto QR sin permisos complicados.</li>
+                <li>📊 <strong>Consolidado diario automático por bar:</strong> 1 solo renglón diario con giros, consumos estimados y atención de meseros por carné QR.</li>
+              </ul>
+            </div>
+            <div class="vip-cta-box">
+              <h3>¿Estás en un Bar Aliado ahora?</h3>
+              <p>Abre o instala la Web App VIP para escanear el código QR de tu mesa en Android o iPhone.</p>
+              <a class="btn btn-primary" href="vip/?install=1" style="width:100%;margin-bottom:12px;">
+                📲 Abrir / Instalar Web App VIP
+              </a>
+              <a class="btn btn-secondary" href="mailto:by4kinc@gmail.com?subject=Informacion%20Alianza%20Zona%20VIP%20-%20Ruleta%20By4K" style="width:100%;">
+                ✉️ Afiliar mi Bar (by4kinc@gmail.com)
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <footer>
@@ -685,6 +1022,8 @@
           <strong>Ruleta By4K</strong> — Desarrollado por <strong>By4K</strong>
         </div>
         <div class="footer-links">
+          <a href="#instrucciones" onclick="openLandingTab('instrucciones', true)">Instrucciones</a>
+          <a href="#planes" onclick="openLandingTab('planes', true)">Planes</a>
           <a href="privacidad.html">Política de Privacidad</a>
           <a href="mailto:by4kinc@gmail.com">Soporte: by4kinc@gmail.com</a>
         </div>
@@ -696,6 +1035,31 @@
       </div>
     </div>
   </footer>
+
+  <script>
+    function openLandingTab(tabName, scrollToPanel) {
+      const valid = ['inicio', 'instrucciones', 'planes', 'bares'];
+      const target = valid.includes(tabName) ? tabName : 'inicio';
+      document.querySelectorAll('.ltab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tab === target);
+      });
+      document.querySelectorAll('.tab-panel').forEach((p) => {
+        p.classList.toggle('active', p.id === 'tab-' + target);
+      });
+      if (scrollToPanel) {
+        const panel = document.getElementById('tab-' + target);
+        if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    (function syncHashTab() {
+      const h = (window.location.hash || '').replace('#', '').toLowerCase();
+      if (h === 'instrucciones') openLandingTab('instrucciones', true);
+      else if (h === 'planes') openLandingTab('planes', true);
+      else if (h === 'bares') openLandingTab('bares', true);
+      else openLandingTab('inicio', false);
+    })();
+  </script>
 
 </body>
 </html>

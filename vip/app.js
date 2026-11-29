@@ -49,6 +49,9 @@
   let maxSpinSec = 7;
   let useBombWildcard = true;
   let useDictatorWildcard = true;
+  let hasShuffledWildcards = false;
+  let bombSlotAfterIdx = 0;
+  let dictatorSlotAfterIdx = 1;
   let isEliminationMode = false;
   let eliminatedIds = new Set();
 
@@ -88,8 +91,12 @@
   let cooldownChallengeIds = [];
   let nonRepeatHistoryIds = new Set();
 
-  // Temporizadores de Sesión, Barajar (5m/10m) e Inactividad (3m)
+  // Temporizadores de Sesión, Niveles (15m), Barajar (5m/10m) e Inactividad (3m)
   let sessionActivatedPerf = performance.now();
+  let levelEnteredPerf = performance.now();
+  let hasSpokenLevel2Hint = false;
+  let hasSpokenLevel3Hint = false;
+  let hasSpokenPicanteHint = false;
   let lastShufflePerf = performance.now();
   let lastShuffleVoicePerf = performance.now();
   let lastActivityPerf = performance.now();
@@ -696,6 +703,10 @@
     monoStartPerf = performance.now();
     monoInitialRemainingMs = durationMs;
     sessionActivatedPerf = performance.now();
+    levelEnteredPerf = performance.now();
+    hasSpokenLevel2Hint = false;
+    hasSpokenLevel3Hint = false;
+    hasSpokenPicanteHint = false;
     lastShufflePerf = performance.now();
     lastShuffleVoicePerf = performance.now();
     lastActivityPerf = performance.now();
@@ -851,35 +862,58 @@
       }
     }
 
-    const slices = activePlayers.map((p) => ({
-      isWildcard: false,
-      key: `P:${p.id}`,
-      title: p.name,
-      color: p.color,
-      participant: p
-    }));
+    const includeWildcards = !isSoloSorteo && activePlayers.length > 0;
+    const bombCard = {
+      isWildcard: true,
+      key: 'W:BOMBA',
+      icon: '💣',
+      title: 'Bomba Colectiva',
+      color: '#FF3B30',
+      description: '¡BOMBA EN LA MESA! Todos los jugadores activos toman un sorbo al mismo tiempo.'
+    };
+    const dictatorCard = {
+      isWildcard: true,
+      key: 'W:DICTADOR',
+      icon: '👑',
+      title: 'Regla de la Mesa',
+      color: '#F59E0B',
+      description: 'Quien hizo girar la ruleta señala con el dedo el reto que quiera ponerle al rival elegido.'
+    };
 
-    if (!isSoloSorteo && activePlayers.length > 0) {
-      if (useBombWildcard) {
-        slices.push({
-          isWildcard: true,
-          key: 'W:BOMBA',
-          icon: '💣',
-          title: 'Bomba Colectiva',
-          color: '#FF3B30',
-          description: '¡BOMBA EN LA MESA! Todos los jugadores activos toman un sorbo al mismo tiempo.'
-        });
+    if (!includeWildcards || !hasShuffledWildcards) {
+      const slices = activePlayers.map((p) => ({
+        isWildcard: false,
+        key: `P:${p.id}`,
+        title: p.name,
+        color: p.color,
+        participant: p
+      }));
+      if (includeWildcards) {
+        if (useBombWildcard) slices.push(bombCard);
+        if (useDictatorWildcard) slices.push(dictatorCard);
       }
-      if (useDictatorWildcard) {
-        slices.push({
-          isWildcard: true,
-          key: 'W:DICTADOR',
-          icon: '👑',
-          title: 'Regla de la Mesa',
-          color: '#F59E0B',
-          description: 'Quien hizo girar la ruleta señala con el dedo el reto que quiera ponerle al rival elegido.'
-        });
-      }
+      return slices;
+    }
+
+    const n = activePlayers.length;
+    const bombAfter = bombSlotAfterIdx % n;
+    let dictAfter = dictatorSlotAfterIdx % n;
+    if (n >= 2 && dictAfter === bombAfter) {
+      dictAfter = (bombAfter + 1) % n;
+    }
+
+    const slices = [];
+    for (let i = 0; i < n; i++) {
+      const p = activePlayers[i];
+      slices.push({
+        isWildcard: false,
+        key: `P:${p.id}`,
+        title: p.name,
+        color: p.color,
+        participant: p
+      });
+      if (useBombWildcard && i === bombAfter) slices.push(bombCard);
+      if (useDictatorWildcard && i === dictAfter) slices.push(dictatorCard);
     }
     return slices;
   }
@@ -1375,11 +1409,31 @@
     }
   }
 
+  function spanishConjunctionY(nextWord) {
+    const t = String(nextWord || '').trim().toLowerCase();
+    if (!t) return 'y';
+    if (t.startsWith('hi')) return t.startsWith('hie') ? 'y' : 'e';
+    if (t.startsWith('i') || t.startsWith('í')) return 'e';
+    return 'y';
+  }
+
+  function replaceTokenWithConjunction(input, token, value) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`\\b([yeYE])\\s+${escaped}`, 'g');
+    const out = input.replace(rx, (_, conj) => {
+      let c = spanishConjunctionY(value);
+      if (conj === 'Y' || conj === 'E') c = c.toUpperCase();
+      return `${c} ${value}`;
+    });
+    return out.split(token).join(value);
+  }
+
   function formatChallengeTokens(raw, winnerName, targetName, judgeName) {
-    let txt = raw
-      .replace(/\{jugador\}/g, winnerName)
-      .replace(/\{objetivo\}/g, targetName || 'alguien de la mesa')
-      .replace(/\{rol_juez\}/g, judgeName || 'la mesa')
+    const resolvedTarget = targetName || 'alguien de la mesa';
+    const resolvedJudge = judgeName || 'la mesa';
+    let txt = replaceTokenWithConjunction(raw, '{jugador}', winnerName);
+    txt = replaceTokenWithConjunction(txt, '{objetivo}', resolvedTarget);
+    txt = replaceTokenWithConjunction(txt, '{rol_juez}', resolvedJudge)
       .replace(/\{accion_giro\}/g, `${winnerName} presiona GIRAR`)
       .replace(/\{mecanica_salvavidas\}/g, 'pide un consumo al mesero y valida con su QR')
       .replace(/\{mecanica_desempate\}/g, 'jueguen piedra, papel o tijera a 1 tiro')
@@ -1855,15 +1909,50 @@
     purgeVipSessionAndShowGate(true);
   };
 
-  // --- ESCÁNER DE CÁMARA QR (BARCODEDETECTOR NATIVO + JSQR PARA SAFARI IPHONE) ---
+  // --- ESCÁNER DE CÁMARA QR (BARCODEDETECTOR NATIVO + JSQR + FOTO NATIVA SIN PERMISO WEB) ---
   async function startQrScanner() {
     $('qrScannerModal').style.display = 'flex';
+    const helpBox = $('qrCameraHelpBox');
+    const helpText = $('qrCameraHelpText');
+    if (helpBox) helpBox.style.display = 'none';
+    $('lblScannerHint').textContent = 'Apunta la cámara al código QR del hablador de tu mesa o del carné del mesero.';
+
+    // Aviso breve por voz al requerir desbloqueo QR (cola secuencial sin superposición)
+    if (qrScannerMode === 'bar') {
+      speakText('Escanea el código QR de tu mesa para activar la Zona VIP.');
+    } else {
+      speakText('Pide al mesero escanear su carné QR para desbloquear.');
+    }
+
     const video = $('qrVideo');
+    const ua = navigator.userAgent || '';
+    const isInAppWebView = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Line\//i.test(ua);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('lblScannerHint').textContent = '⚠️ Tu navegador restringe la cámara en vivo.';
+      if (helpBox && helpText) {
+        helpText.innerHTML = isInAppWebView
+          ? 'Estás en el navegador interno de una red social. Usa <strong>"📷 Tomar Foto del QR"</strong> abajo (funciona sin permiso web) o abre este enlace en <strong>Chrome / Safari</strong>.'
+          : 'Este navegador no expone cámara en vivo. Toca <strong>"📷 Tomar Foto del QR"</strong> abajo o apunta directo con la cámara normal de tu celular.';
+        helpBox.style.display = 'block';
+      }
+      return;
+    }
+
     try {
-      qrStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false
-      });
+      try {
+        qrStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+      } catch (firstErr) {
+        if (firstErr && (firstErr.name === 'OverconstrainedError' || firstErr.name === 'NotFoundError')) {
+          qrStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw firstErr;
+        }
+      }
+
       video.srcObject = qrStream;
       await video.play();
 
@@ -1884,11 +1973,14 @@
             } catch (_) {}
           }
           if (!rawVal && window.jsQR) {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
+            const vw = video.videoWidth || 640;
+            const vh = video.videoHeight || 480;
+            const scale = Math.min(1, 720 / Math.max(vw, vh));
+            canvas.width = Math.round(vw * scale);
+            canvas.height = Math.round(vh * scale);
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = window.jsQR(imgData.data, imgData.width, imgData.height);
+            const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'attemptBoth' });
             if (code && code.data) rawVal = code.data;
           }
           if (rawVal) {
@@ -1899,8 +1991,27 @@
         qrScanRaf = requestAnimationFrame(scanLoop);
       };
       qrScanRaf = requestAnimationFrame(scanLoop);
-    } catch (_) {
-      $('lblScannerHint').textContent = '⚠️ Cámara bloqueada por el navegador. Usa "🖼️ Leer desde Foto" abajo o ingresa la llave manual.';
+    } catch (err) {
+      const errName = (err && err.name) ? err.name : '';
+      let permState = '';
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          const st = await navigator.permissions.query({ name: 'camera' });
+          permState = st.state;
+        }
+      } catch (_) {}
+
+      $('lblScannerHint').textContent = '⚠️ Permiso de cámara bloqueado en el navegador.';
+      if (helpBox && helpText) {
+        if (isInAppWebView) {
+          helpText.innerHTML = '<strong>Abre en Chrome/Safari o usa Foto Nativa:</strong> WhatsApp/Instagram bloquean la cámara web. Toca el botón dorado <strong>"📷 Tomar Foto del QR"</strong> abajo (no requiere permiso web).';
+        } else if (permState === 'denied' || errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          helpText.innerHTML = '<strong>Solución rápida (2 opciones):</strong><br>1. Toca <strong>"📷 Tomar Foto del QR"</strong> abajo (usa tu cámara nativa sin permisos web).<br>2. O habilita el permiso: toca el ícono del <strong>candado / ajustes</strong> en tu navegador (o Ajustes del teléfono → Apps → Chrome/Brave/Safari → Permisos → Cámara) y pulsa <em>Reintentar</em>.';
+        } else {
+          helpText.innerHTML = 'No se pudo iniciar el video en vivo. Usa <strong>"📷 Tomar Foto del QR"</strong> abajo (funciona en cualquier celular) o ingresa la llave manual.';
+        }
+        helpBox.style.display = 'block';
+      }
     }
   }
 
@@ -2201,13 +2312,19 @@
 
       const nowP = performance.now();
       const sessionMins = (nowP - sessionActivatedPerf) / 60000;
+      const minsInLevel = (nowP - levelEnteredPerf) / 60000;
       const shuffleMins = (nowP - lastShufflePerf) / 60000;
       const shuffleVoiceMins = (nowP - lastShuffleVoicePerf) / 60000;
       const idleMins = (nowP - lastActivityPerf) / 60000;
 
-      // Sugerencias de intensidad a los 10 y 20 minutos
-      $('intLevel2').classList.toggle('sweep-green', !isSoloSorteo && sessionMins >= 10 && sessionMins < 20 && partyIntensity === 1);
-      $('intLevel3').classList.toggle('sweep-green', !isSoloSorteo && sessionMins >= 20 && partyIntensity <= 2);
+      // Sugerencias de intensidad cada 15 minutos (0-15m N1 -> 15m N2 -> +15m N3 -> +15m Picante VIP)
+      const sweepL2 = !isSoloSorteo && partyIntensity === 1 && minsInLevel >= 15 && sessionMins < 30;
+      const sweepL3 = !isSoloSorteo && ((partyIntensity === 2 && minsInLevel >= 15) || (partyIntensity === 1 && sessionMins >= 30));
+      const sweepPicante = !isSoloSorteo && partyIntensity === 3 && minsInLevel >= 15 && !activeSession.isPicanteVip;
+
+      $('intLevel2').classList.toggle('sweep-green', sweepL2);
+      $('intLevel3').classList.toggle('sweep-green', sweepL3);
+      $('btnPicanteVipPill').classList.toggle('sweep-green', sweepPicante);
 
       // Sugerencia visual verde en Barajar a los 5 minutos
       $('btnShuffle').classList.toggle('sweep-green', shuffleMins >= 5);
@@ -2217,26 +2334,40 @@
         flushBarTelemetry('UPDATE_DIARIO_BAR', 'ACTIVA', 'Consolidado periódico PWA');
       }
 
-      // Avisos por voz (sin interrumpir giros ni modales abiertos)
+      // Avisos por voz en cola secuencial (sin interrumpir giros ni modales abiertos)
       const anyModalOpen = ['winnerModal', 'participantsModal', 'settingsModal', 'infoModal', 'qrScannerModal']
         .some((id) => $(id).style.display === 'flex');
 
-      if (!isSpinning && !anyModalOpen && !isSpeaking && consecutiveIdlePrompts < 3) {
-        if (shuffleMins >= 10 && shuffleVoiceMins >= 10) {
-          lastShuffleVoicePerf = nowP;
+      if (!isSpinning && !anyModalOpen && !isSpeaking) {
+        if (sweepL2 && !hasSpokenLevel2Hint) {
+          hasSpokenLevel2Hint = true;
           lastActivityPerf = nowP;
-          consecutiveIdlePrompts++;
-          speakText('Si quieres incrementar la aleatoriedad, puedes usar la opción barajar.');
-        } else if (idleMins >= 3) {
+          speakText('Ya llevan quince minutos en ambiente. Si quieren subir la intensidad, pueden pasar al nivel Calentando.');
+        } else if (sweepL3 && !hasSpokenLevel3Hint) {
+          hasSpokenLevel3Hint = true;
           lastActivityPerf = nowP;
-          consecutiveIdlePrompts++;
-          const phrases = [
-            '¿Quién sigue? No dejen enfriar la noche, gira la ruleta.',
-            'Si quieres incrementar la aleatoriedad, puedes usar la opción barajar.',
-            'La ruleta VIP está esperando al siguiente valiente. ¡Toca girar!'
-          ];
-          speakText(phrases[idleRotationIdx % phrases.length]);
-          idleRotationIdx++;
+          speakText('La fiesta está prendida. Si quieren retos más intensos, pueden subir al nivel Rave.');
+        } else if (sweepPicante && !hasSpokenPicanteHint) {
+          hasSpokenPicanteHint = true;
+          lastActivityPerf = nowP;
+          speakText('Están en el último nivel. Si ya hay confianza en el grupo, pueden pedir al mesero activar el Modo Picante.');
+        } else if (consecutiveIdlePrompts < 3) {
+          if (shuffleMins >= 10 && shuffleVoiceMins >= 10) {
+            lastShuffleVoicePerf = nowP;
+            lastActivityPerf = nowP;
+            consecutiveIdlePrompts++;
+            speakText('Si quieres incrementar la aleatoriedad, puedes usar la opción barajar.');
+          } else if (idleMins >= 3) {
+            lastActivityPerf = nowP;
+            consecutiveIdlePrompts++;
+            const phrases = [
+              '¿Quién sigue? No dejen enfriar la noche, gira la ruleta.',
+              'Si quieres incrementar la aleatoriedad, puedes usar la opción barajar.',
+              'La ruleta VIP está esperando al siguiente valiente. ¡Toca girar!'
+            ];
+            speakText(phrases[idleRotationIdx % phrases.length]);
+            idleRotationIdx++;
+          }
         }
       }
     }, 1000);
@@ -2345,6 +2476,9 @@
     document.querySelectorAll('#intensityBar .int-item').forEach((el) => {
       el.addEventListener('click', () => {
         partyIntensity = Number(el.dataset.level) || 1;
+        levelEnteredPerf = performance.now();
+        $('intLevel2').classList.remove('sweep-green');
+        $('intLevel3').classList.remove('sweep-green');
         syncTopAndBottomControlsUI();
       });
     });
@@ -2385,6 +2519,26 @@
         const j = Math.floor(Math.random() * (i + 1));
         [participants[i], participants[j]] = [participants[j], participants[i]];
       }
+      const activeCount = participants.filter((p) => p.active).length;
+      if (activeCount >= 2) {
+        const prevBomb = bombSlotAfterIdx;
+        const prevDict = dictatorSlotAfterIdx;
+        const slots = Array.from({ length: activeCount }, (_, k) => k);
+        for (let k = slots.length - 1; k > 0; k--) {
+          const r = Math.floor(Math.random() * (k + 1));
+          [slots[k], slots[r]] = [slots[r], slots[k]];
+        }
+        bombSlotAfterIdx = slots[0];
+        dictatorSlotAfterIdx = slots[1];
+        if (activeCount >= 3 && hasShuffledWildcards && bombSlotAfterIdx === prevBomb && dictatorSlotAfterIdx === prevDict) {
+          bombSlotAfterIdx = slots[1];
+          dictatorSlotAfterIdx = slots.length > 2 ? slots[2] : slots[0];
+        }
+      } else {
+        bombSlotAfterIdx = 0;
+        dictatorSlotAfterIdx = 0;
+      }
+      hasShuffledWildcards = true;
       lastShufflePerf = performance.now();
       lastShuffleVoicePerf = performance.now();
       lastActivityPerf = performance.now();
@@ -2392,7 +2546,7 @@
       $('btnShuffle').classList.remove('sweep-green');
       renderFloatingBubbles();
       drawRouletteWheel();
-      showToast('🔀 Participantes barajados');
+      showToast('🔀 Participantes y comodines barajados');
     });
 
     $('btnParticipants').addEventListener('click', () => {
@@ -2480,24 +2634,58 @@
       }
     });
 
+    const btnRetry = $('btnRetryCamera');
+    if (btnRetry) {
+      btnRetry.addEventListener('click', () => {
+        if (qrStream) {
+          qrStream.getTracks().forEach((t) => t.stop());
+          qrStream = null;
+        }
+        startQrScanner();
+      });
+    }
+
     $('inpQrImageFallback').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];
-      if (!f || !window.jsQR) return;
+      if (!f) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         const img = new Image();
-        img.onload = () => {
-          const c = $('qrHiddenCanvas');
-          c.width = img.width;
-          c.height = img.height;
-          const g = c.getContext('2d');
-          g.drawImage(img, 0, 0);
-          const d = g.getImageData(0, 0, c.width, c.height);
-          const code = window.jsQR(d.data, d.width, d.height);
-          if (code && code.data) {
-            handleDecodedQrValue(code.data);
+        img.onload = async () => {
+          let decoded = null;
+          // 1. Intentar BarcodeDetector nativo directo sobre la imagen si existe
+          if ('BarcodeDetector' in window) {
+            try {
+              const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+              const found = await det.detect(img);
+              if (found && found.length > 0 && found[0].rawValue) {
+                decoded = found[0].rawValue;
+              }
+            } catch (_) {}
+          }
+          // 2. Redimensionar inteligentemente a 1000px y 640px para jsQR (evita fallos con fotos de 12-48 MP)
+          if (!decoded && window.jsQR) {
+            const c = $('qrHiddenCanvas');
+            const g = c.getContext('2d', { willReadFrequently: true });
+            for (const maxDim of [1000, 640, 1400]) {
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              c.width = Math.max(1, Math.round(img.width * scale));
+              c.height = Math.max(1, Math.round(img.height * scale));
+              g.clearRect(0, 0, c.width, c.height);
+              g.drawImage(img, 0, 0, c.width, c.height);
+              const d = g.getImageData(0, 0, c.width, c.height);
+              const code = window.jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
+              if (code && code.data) {
+                decoded = code.data;
+                break;
+              }
+            }
+          }
+          e.target.value = '';
+          if (decoded) {
+            handleDecodedQrValue(decoded);
           } else {
-            showToast('❌ No se detectó un código QR claro en la foto', '#ef4444');
+            showToast('❌ No se detectó un QR nítido en la foto. Acércate un poco más e intenta de nuevo.', '#ef4444');
           }
         };
         img.src = ev.target.result;
