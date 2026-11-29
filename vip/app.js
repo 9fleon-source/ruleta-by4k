@@ -53,10 +53,10 @@
   let eliminatedIds = new Set();
 
   let participants = [
-    { id: 'p1', name: 'Charly', color: '#00F0FF', active: true, photoDataUrl: null, drinks: 0, completed: 0, swapsLeft: 2 },
-    { id: 'p2', name: 'Sofía', color: '#FF007F', active: true, photoDataUrl: null, drinks: 0, completed: 0, swapsLeft: 2 },
-    { id: 'p3', name: 'El Máster', color: '#10B981', active: true, photoDataUrl: null, drinks: 0, completed: 0, swapsLeft: 2 },
-    { id: 'p4', name: 'Lucas', color: '#F59E0B', active: true, photoDataUrl: null, drinks: 0, completed: 0, swapsLeft: 2 }
+    { id: 'p1', name: 'Charly', color: '#00F0FF', active: true, photoDataUrl: null, drinks: 0, pendingShots: 0, completed: 0, swapsLeft: 2 },
+    { id: 'p2', name: 'Sofía', color: '#FF007F', active: true, photoDataUrl: null, drinks: 0, pendingShots: 0, completed: 0, swapsLeft: 2 },
+    { id: 'p3', name: 'El Máster', color: '#10B981', active: true, photoDataUrl: null, drinks: 0, pendingShots: 0, completed: 0, swapsLeft: 2 },
+    { id: 'p4', name: 'Lucas', color: '#F59E0B', active: true, photoDataUrl: null, drinks: 0, pendingShots: 0, completed: 0, swapsLeft: 2 }
   ];
   let pendingNewPhotoDataUrl = null;
 
@@ -96,18 +96,33 @@
   let consecutiveIdlePrompts = 0;
   let idleRotationIdx = 0;
 
-  // Audio y TTS
+  // Audio y TTS (Volumen General de la App + Cola Secuencial sin sobrelapar)
+  let generalVolume = 0.80;
   let audioUnlocked = false;
   const spinAudio = new Audio();
   spinAudio.loop = true;
+  spinAudio.volume = generalVolume;
   const sfxVictory = new Audio('audio/victory.wav');
+  sfxVictory.volume = generalVolume;
   const sfxBuzzer = new Audio('audio/buzzer.wav');
+  sfxBuzzer.volume = generalVolume;
   const ttsPlayer = new Audio();
   let isSpeaking = false;
+  let speechSessionId = 0;
+  let speechQueue = Promise.resolve();
 
-  // Cronómetro asistido dentro del modal de reto
+  function applyGeneralVolume(vol) {
+    generalVolume = Math.max(0, Math.min(1, Number(vol) || 0));
+    spinAudio.volume = generalVolume;
+    sfxVictory.volume = generalVolume;
+    sfxBuzzer.volume = generalVolume;
+  }
+
+  // Cronómetro asistido editable dentro del modal de reto
   let challengeTimerInterval = null;
+  let challengeCustomSeconds = 10;
   let challengeSecondsLeft = 10;
+  let challengeTimerRunning = false;
 
   // Escáner QR
   let qrStream = null;
@@ -237,6 +252,7 @@
   }
 
   function stopSpeech() {
+    speechSessionId++;
     isSpeaking = false;
     try { ttsPlayer.pause(); ttsPlayer.currentTime = 0; } catch (_) {}
     if ('speechSynthesis' in window) {
@@ -244,10 +260,25 @@
     }
   }
 
-  async function speakText(text) {
+  function speakText(text, interrupt = false) {
     const clean = cleanForSpeech(text);
-    if (!clean) return;
-    stopSpeech();
+    if (!clean) return Promise.resolve();
+    if (interrupt) {
+      stopSpeech();
+      const sess = speechSessionId;
+      speechQueue = speakSingleInternal(clean, sess);
+      return speechQueue;
+    }
+    const sess = speechSessionId;
+    speechQueue = speechQueue.catch(() => {}).then(() => {
+      if (sess !== speechSessionId) return;
+      return speakSingleInternal(clean, sess);
+    });
+    return speechQueue;
+  }
+
+  async function speakSingleInternal(clean, sess) {
+    if (sess !== speechSessionId) return;
     isSpeaking = true;
 
     const voiceId = voiceProfile === 0 ? 'es_male_m3' : 'es_female_f6';
@@ -261,43 +292,54 @@
         signal: ctrl.signal
       });
       clearTimeout(tId);
+      if (sess !== speechSessionId) { isSpeaking = false; return; }
       if (res.ok) {
         const json = await res.json();
         if (json && json.success && json.data) {
-          ttsPlayer.src = 'data:audio/mp3;base64,' + json.data;
-          ttsPlayer.onended = () => { isSpeaking = false; };
-          ttsPlayer.onerror = () => { isSpeaking = false; };
-          await ttsPlayer.play();
+          await new Promise((resolve) => {
+            ttsPlayer.src = 'data:audio/mp3;base64,' + json.data;
+            let done = false;
+            const fin = () => { if (!done) { done = true; resolve(); } };
+            ttsPlayer.onended = fin;
+            ttsPlayer.onerror = fin;
+            setTimeout(fin, 22000);
+            ttsPlayer.play().catch(fin);
+          });
+          if (sess === speechSessionId) isSpeaking = false;
           return;
         }
       }
     } catch (_) {}
 
-    // Respaldo instantáneo nativo (Web Speech API)
-    if ('speechSynthesis' in window) {
+    // Respaldo instantáneo nativo (Web Speech API) esperando terminación real
+    if ('speechSynthesis' in window && sess === speechSessionId) {
       try {
-        const utter = new SpeechSynthesisUtterance(clean);
-        utter.lang = 'es-CO';
-        utter.rate = 1.02;
-        utter.pitch = voiceProfile === 0 ? 0.96 : 1.06;
-        const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('es'));
-        if (voices.length > 0) {
-          const wantFem = voiceProfile === 2;
-          const match = voices.find((v) => {
-            const n = v.name.toLowerCase();
-            return wantFem
-              ? (n.includes('paulina') || n.includes('monica') || n.includes('sabina') || n.includes('helena') || n.includes('female') || n.includes('sfg'))
-              : (n.includes('jorge') || n.includes('juan') || n.includes('diego') || n.includes('carlos') || n.includes('male') || n.includes('sfd'));
-          });
-          utter.voice = match || voices[0];
-        }
-        utter.onend = () => { isSpeaking = false; };
-        utter.onerror = () => { isSpeaking = false; };
-        window.speechSynthesis.speak(utter);
-        return;
+        await new Promise((resolve) => {
+          const utter = new SpeechSynthesisUtterance(clean);
+          utter.lang = 'es-CO';
+          utter.rate = 1.02;
+          utter.pitch = voiceProfile === 0 ? 0.96 : 1.06;
+          const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('es'));
+          if (voices.length > 0) {
+            const wantFem = voiceProfile === 2;
+            const match = voices.find((v) => {
+              const n = v.name.toLowerCase();
+              return wantFem
+                ? (n.includes('paulina') || n.includes('monica') || n.includes('sabina') || n.includes('helena') || n.includes('female') || n.includes('sfg'))
+                : (n.includes('jorge') || n.includes('juan') || n.includes('diego') || n.includes('carlos') || n.includes('male') || n.includes('sfd'));
+            });
+            utter.voice = match || voices[0];
+          }
+          let done = false;
+          const fin = () => { if (!done) { done = true; resolve(); } };
+          utter.onend = fin;
+          utter.onerror = fin;
+          setTimeout(fin, 22000);
+          window.speechSynthesis.speak(utter);
+        });
       } catch (_) {}
     }
-    isSpeaking = false;
+    if (sess === speechSessionId) isSpeaking = false;
   }
 
   window.selectPwaVoice = function(idx) {
@@ -309,7 +351,8 @@
     speakText(
       voiceProfile === 0
         ? '¡Prepárense todos, que esta noche la ruleta VIP viene con toda!'
-        : '¡A ver quién es el más valiente de la mesa para este reto VIP!'
+        : '¡A ver quién es el más valiente de la mesa para este reto VIP!',
+      true
     );
   };
 
@@ -780,7 +823,7 @@
   }
 
   window.startFreshVipParty = function() {
-    participants.forEach((p) => { p.drinks = 0; p.completed = 0; });
+    participants.forEach((p) => { p.drinks = 0; p.pendingShots = 0; p.completed = 0; });
     completedChallengeTurnsCount = 0;
     nonRepeatHistoryIds.clear();
     eliminatedIds.clear();
@@ -834,7 +877,7 @@
           icon: '👑',
           title: 'Regla de la Mesa',
           color: '#F59E0B',
-          description: '¡REGLA DE LA MESA! Quien giró la ruleta señala con el dedo quién debe cumplir el próximo reto sorteado.'
+          description: 'Quien hizo girar la ruleta señala con el dedo el reto que quiera ponerle al rival elegido.'
         });
       }
     }
@@ -1050,7 +1093,6 @@
 
     lastActivityPerf = performance.now();
     consecutiveIdlePrompts = 0;
-    stopSpeech();
 
     isSpinning = true;
     $('btnCenterSpin').textContent = '...';
@@ -1124,6 +1166,7 @@
       if (recentParticipantWinners.length > 2) recentParticipantWinners.shift();
     }
 
+    sfxVictory.volume = generalVolume;
     sfxVictory.currentTime = 0;
     sfxVictory.play().catch(() => {});
 
@@ -1143,21 +1186,32 @@
       currentChallenge = null;
       activeJudgeId = null;
       activeJudgeName = null;
-      activeTargetId = null;
-      activeTargetName = null;
       activeChallengeUsesJudgeRole = false;
-      activeChallengeUsesTargetRole = false;
-      formattedChallengeText = winningSlice.description;
-      renderRoleDrums(false);
+      if (winningSlice.key === 'W:DICTADOR') {
+        const activeAll = participants.filter((p) => p.active);
+        const target = activeAll.length > 0 ? activeAll[Math.floor(Math.random() * activeAll.length)] : null;
+        activeTargetId = target ? target.id : null;
+        activeTargetName = target ? target.name : null;
+        activeChallengeUsesTargetRole = !!target;
+        formattedChallengeText = target
+          ? `¡REGLA DE LA MESA! Quien giró la ruleta señala con el dedo el reto que quiera ponerle a ${target.name}.`
+          : winningSlice.description;
+      } else {
+        activeTargetId = null;
+        activeTargetName = null;
+        activeChallengeUsesTargetRole = false;
+        formattedChallengeText = winningSlice.description;
+      }
+      renderRoleDrums();
       renderFloatingBubbles();
       renderWinnerModal();
       setTimeout(() => speakText(formattedChallengeText), 320);
     } else {
       prepareVipChallengeForWinner(winningSlice.participant);
-      renderRoleDrums(false);
+      renderRoleDrums();
       renderFloatingBubbles();
       renderWinnerModal();
-      setTimeout(() => speakText(formattedChallengeText), 240);
+      setTimeout(() => speakText(formattedChallengeText), 320);
     }
   }
 
@@ -1352,12 +1406,21 @@
     const jw = windowFor(drumRollJudge, activeJudgeName, isDuo ? 'Mesa libre' : 'Rotativo');
     const tw = windowFor(drumRollTarget, activeChallengeUsesTargetRole ? activeTargetName : null, '—');
 
+    function drumAvatarHtml(name) {
+      const p = participants.find((x) => x.active && x.name === name);
+      if (!p) return '';
+      if (p.photoDataUrl) {
+        return `<span class="drum-avatar" style="background-image:url('${p.photoDataUrl}');"></span>`;
+      }
+      return `<span class="drum-avatar" style="background:${p.color};">${getInitials(p.name)}</span>`;
+    }
+
     return `
       <div class="drum-box ${jCls}" style="opacity:${jOp};border-color:${jCls ? '#ffd700' : 'rgba(255,215,0,0.48)'};">
         <div class="drum-label" style="color:#ffd700;">${jLbl}</div>
         <div class="drum-window">
           ${jw.prev ? `<div class="drum-prev">${jw.prev}</div>` : ''}
-          <div class="drum-curr">${jw.curr}</div>
+          <div class="drum-curr-wrap">${drumAvatarHtml(jw.curr)}<div class="drum-curr">${jw.curr}</div></div>
           ${jw.next ? `<div class="drum-next">${jw.next}</div>` : ''}
         </div>
       </div>
@@ -1365,7 +1428,7 @@
         <div class="drum-label" style="color:${tCls ? '#ff007f' : '#00f0ff'};">${tLbl}</div>
         <div class="drum-window">
           ${tw.prev ? `<div class="drum-prev">${tw.prev}</div>` : ''}
-          <div class="drum-curr">${tw.curr}</div>
+          <div class="drum-curr-wrap">${drumAvatarHtml(tw.curr)}<div class="drum-curr">${tw.curr}</div></div>
           ${tw.next ? `<div class="drum-next">${tw.next}</div>` : ''}
         </div>
       </div>
@@ -1415,8 +1478,9 @@
       card.style.borderColor = winningSlice.color;
       card.innerHTML = `
         <div style="text-align:center;">
-          <div style="font-size:46px;">${winningSlice.icon}</div>
+          <div style="font-size:44px;">${winningSlice.icon}</div>
           <div style="font-size:20px;font-weight:900;color:${winningSlice.color};margin-top:4px;">${winningSlice.title.toUpperCase()}</div>
+          ${winningSlice.key === 'W:DICTADOR' ? `<div class="drums-bar" style="padding:0;margin:10px 0 8px;">${buildRoleDrumsHtml(true)}</div>` : ''}
           <div class="challenge-box">${formattedChallengeText}</div>
           <button class="btn-gold" type="button" onclick="dismissWinner(false)">¡Entendido / Continuar!</button>
         </div>
@@ -1431,7 +1495,9 @@
       ? `background-image:url('${p.photoDataUrl}');border-color:${p.color};width:62px;height:62px;margin:0;`
       : `background:${p.color};border-color:${p.color};width:62px;height:62px;margin:0;font-size:20px;`;
 
-    challengeSecondsLeft = detectSuggestedSeconds(formattedChallengeText);
+    challengeCustomSeconds = detectSuggestedSeconds(formattedChallengeText);
+    challengeSecondsLeft = challengeCustomSeconds;
+    challengeTimerRunning = false;
     const showTimer = hasChallengeTimer(formattedChallengeText);
 
     card.style.borderColor = 'var(--pink)';
@@ -1451,8 +1517,12 @@
       <div class="challenge-box">${formattedChallengeText}</div>
 
       ${showTimer ? `
-        <div style="display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,0.25);border:1px solid var(--border);margin-bottom:14px;">
-          <span id="lblModalCountdown" style="font-family:monospace;font-size:18px;font-weight:900;">⏱️ ${challengeSecondsLeft}s</span>
+        <div style="padding:8px 12px;border-radius:12px;background:rgba(0,0,0,0.25);border:1px solid var(--border);margin-bottom:14px;text-align:center;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px;">
+            <button id="btnTimerMinus" class="pill-btn" type="button" style="padding:4px 9px;" onclick="adjustPwaTimer(-5)">-5s</button>
+            <button id="lblModalCountdown" type="button" onclick="promptEditPwaTimer()" style="background:rgba(255,255,255,0.08);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:4px 10px;font-family:monospace;font-size:18px;font-weight:900;cursor:pointer;">⏱️ ${challengeSecondsLeft}s ✏️</button>
+            <button id="btnTimerPlus" class="pill-btn" type="button" style="padding:4px 9px;" onclick="adjustPwaTimer(5)">+5s</button>
+          </div>
           <button id="btnStartChallengeTimer" class="pill-btn active-retos" type="button" onclick="startModalCountdown()">▶ Iniciar Reloj</button>
         </div>
       ` : ''}
@@ -1481,21 +1551,50 @@
     modal.style.display = 'flex';
   }
 
+  window.adjustPwaTimer = function(delta) {
+    if (challengeTimerRunning) return;
+    challengeCustomSeconds = Math.max(5, Math.min(300, challengeCustomSeconds + delta));
+    challengeSecondsLeft = challengeCustomSeconds;
+    const lbl = $('lblModalCountdown');
+    if (lbl) lbl.textContent = `⏱️ ${challengeSecondsLeft}s ✏️`;
+  };
+
+  window.promptEditPwaTimer = function() {
+    if (challengeTimerRunning) return;
+    const raw = window.prompt('Segundos para el cronómetro (5 a 300):', String(challengeCustomSeconds));
+    if (raw === null) return;
+    const parsed = parseInt(raw, 10);
+    if (!Number.isNaN(parsed)) {
+      challengeCustomSeconds = Math.max(5, Math.min(300, parsed));
+      challengeSecondsLeft = challengeCustomSeconds;
+      const lbl = $('lblModalCountdown');
+      if (lbl) lbl.textContent = `⏱️ ${challengeSecondsLeft}s ✏️`;
+    }
+  };
+
   window.startModalCountdown = function() {
     clearInterval(challengeTimerInterval);
+    challengeTimerRunning = true;
     const lbl = $('lblModalCountdown');
     const btn = $('btnStartChallengeTimer');
+    const bMin = $('btnTimerMinus');
+    const bPls = $('btnTimerPlus');
     if (btn) btn.style.display = 'none';
+    if (bMin) bMin.style.display = 'none';
+    if (bPls) bPls.style.display = 'none';
+    if (lbl) lbl.textContent = `⏱️ ${challengeSecondsLeft}s`;
     challengeTimerInterval = setInterval(() => {
       challengeSecondsLeft--;
       if (challengeSecondsLeft > 0) {
         if (lbl) lbl.textContent = `⏱️ ${challengeSecondsLeft}s`;
       } else {
         clearInterval(challengeTimerInterval);
+        challengeTimerRunning = false;
         if (lbl) {
           lbl.textContent = '💥 ¡TIEMPO!';
           lbl.style.color = '#ff4455';
         }
+        sfxBuzzer.volume = generalVolume;
         sfxBuzzer.currentTime = 0;
         sfxBuzzer.play().catch(() => {});
       }
@@ -1507,10 +1606,11 @@
     const p = winningSlice.participant;
     if (p.swapsLeft <= 0) return;
     p.swapsLeft--;
-    stopSpeech();
     prepareVipChallengeForWinner(p);
+    renderRoleDrums();
+    renderFloatingBubbles();
     renderWinnerModal();
-    speakText(formattedChallengeText);
+    speakText(formattedChallengeText, true);
   };
 
   const JUDGE_TEN_TURN_PHRASES = [
@@ -1521,6 +1621,7 @@
 
   window.dismissWinner = function(completed, judgePenalty = false) {
     clearInterval(challengeTimerInterval);
+    challengeTimerRunning = false;
     stopSpeech();
     lastActivityPerf = performance.now();
     let wasChallengeTurn = false;
@@ -1529,7 +1630,11 @@
         wasChallengeTurn = true;
         const baseDrinks = currentChallenge.intensity || 1;
         winningSlice.participant.drinks += judgePenalty ? (baseDrinks + 1) : baseDrinks;
-        if (!judgePenalty) winningSlice.participant.completed += 1;
+        if (judgePenalty) {
+          winningSlice.participant.pendingShots = (winningSlice.participant.pendingShots || 0) + 1;
+        } else {
+          winningSlice.participant.completed += 1;
+        }
         completedChallengeTurnsCount += 1;
       }
       if (isEliminationMode) {
@@ -1545,7 +1650,11 @@
 
     if (wasChallengeTurn && !isSoloSorteo && completedChallengeTurnsCount > 0 && completedChallengeTurnsCount % 10 === 0) {
       const idx = ((completedChallengeTurnsCount / 10) - 1) % JUDGE_TEN_TURN_PHRASES.length;
-      setTimeout(() => speakText(JUDGE_TEN_TURN_PHRASES[idx]), 250);
+      const debtors = participants.filter((p) => p.active && (p.pendingShots || 0) > 0);
+      const debtReport = debtors.length > 0
+        ? ` Deudas pendientes en el Salón de la Fama: ${debtors.map((d) => `${d.name} debe ${d.pendingShots} ${d.pendingShots === 1 ? 'shot' : 'shots'}`).join(', ')}.`
+        : ' En el Salón de la Fama nadie tiene shots pendientes, ¡mesa al día!';
+      setTimeout(() => speakText(`${JUDGE_TEN_TURN_PHRASES[idx]}${debtReport}`), 250);
     }
   };
 
@@ -1567,13 +1676,19 @@
     const sobrev = active.length >= 2 ? bySurv[0] : null;
 
     const card = $('infoModalCard');
+    const totalPending = active.reduce((s, p) => s + (p.pendingShots || 0), 0);
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <h3 style="font-size:16.5px;font-weight:900;color:var(--gold);">
-          🏆 ${isVipExitFlow ? 'PODIO DE LA NOCHE VIP' : 'HALL OF FAME'}
+          🏆 ${isVipExitFlow ? 'PODIO DE LA NOCHE VIP' : 'SALÓN DE LA FAMA'}
         </h3>
         <button class="icon-action" type="button" onclick="${isVipExitFlow ? 'confirmCloseVipDialog()' : "closeModal('infoModal')"}">✕</button>
       </div>
+      ${totalPending > 0 ? `
+        <div style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.5);border-radius:10px;padding:6px 10px;font-size:11.5px;font-weight:800;text-align:center;color:#fca5a5;margin-bottom:8px;">
+          ⚖️ Deudas de Juez pendientes en mesa: ${totalPending} shot(s)
+        </div>
+      ` : ''}
       ${isVipExitFlow ? `
         <div style="background:rgba(255,215,0,0.13);border:1px solid rgba(255,215,0,0.55);border-radius:11px;padding:8px 10px;font-size:11.5px;font-weight:700;text-align:center;color:#ffe57f;margin-bottom:10px;">
           🎯 Tip: Usa Solo Sorteo para rifar quién paga la cuenta • Síguenos en @By4K.app
@@ -1599,25 +1714,40 @@
           <div style="font-size:10px;color:var(--subtext);">${sobrev ? sobrev.drinks : 0} copas</div>
         </div>
       </div>
-      <div style="max-height:130px;overflow-y:auto;margin:12px 0;">
+      <div style="max-height:150px;overflow-y:auto;margin:12px 0;">
         ${active.map((p) => `
-          <div style="display:flex;justify-content:space-between;padding:5px 2px;border-bottom:1px solid var(--border);font-size:12.5px;">
-            <span style="font-weight:700;">${p.name}</span>
-            <span style="font-family:monospace;color:var(--subtext);">🍸 ${p.drinks} | ✓ ${p.completed}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);font-size:12.5px;gap:6px;">
+            <div>
+              <div style="font-weight:700;">${p.name}</div>
+              <div style="font-size:10.5px;font-family:monospace;color:var(--subtext);">🍸 ${p.drinks} | ✓ ${p.completed}</div>
+            </div>
+            ${(p.pendingShots || 0) > 0 ? `
+              <div style="display:flex;align-items:center;gap:5px;">
+                <span style="padding:2px 6px;border-radius:7px;background:rgba(239,68,68,0.18);border:1px solid rgba(239,68,68,0.6);color:#f87171;font-size:11px;font-weight:900;">🥃 ${p.pendingShots}</span>
+                <button type="button" style="padding:2px 7px;border-radius:7px;background:rgba(16,185,129,0.18);border:1px solid #10b981;color:#34d399;font-size:10.5px;font-weight:800;cursor:pointer;" onclick="clearPwaPendingShots('${p.id}', ${!!isVipExitFlow})">Saldar</button>
+              </div>
+            ` : `<span style="font-size:10.5px;font-weight:800;color:#34d399;">✓ Al día</span>`}
           </div>
         `).join('')}
       </div>
       ${isVipExitFlow ? `
         <button class="btn-gold" type="button" onclick="confirmCloseVipDialog()">Continuar para cerrar Zona VIP ➔</button>
       ` : `
-        <button class="btn-outline" type="button" onclick="resetNightScores()">🔄 Reiniciar Marcadores de la Noche</button>
+        <button class="btn-outline" type="button" onclick="resetNightScores()">🔄 Reiniciar Noche (Mantener Jugadores)</button>
       `}
     `;
     $('infoModal').style.display = 'flex';
   }
 
+  window.clearPwaPendingShots = function(id, isExit) {
+    const p = participants.find((x) => x.id === id);
+    if (p) p.pendingShots = 0;
+    openPodiumModal(isExit);
+  };
+
   window.resetNightScores = function() {
-    participants.forEach((p) => { p.drinks = 0; p.completed = 0; p.swapsLeft = 2; });
+    participants.forEach((p) => { p.drinks = 0; p.pendingShots = 0; p.completed = 0; p.swapsLeft = 2; });
+    completedChallengeTurnsCount = 0;
     closeModal('infoModal');
     showToast('🎉 Marcadores reiniciados a cero');
   };
@@ -2210,6 +2340,7 @@
         active: true,
         photoDataUrl: pendingNewPhotoDataUrl,
         drinks: 0,
+        pendingShots: 0,
         completed: 0,
         swapsLeft: 2
       });
@@ -2230,10 +2361,19 @@
       soundPreset = Number(e.target.value) || 0;
       if (soundPreset > 0 && SOUND_FILES[soundPreset]) {
         const prev = new Audio(SOUND_FILES[soundPreset]);
+        prev.volume = generalVolume;
         prev.play().catch(() => {});
         setTimeout(() => { try { prev.pause(); } catch (_) {} }, 1800);
       }
     });
+
+    if ($('rngGeneralVolume')) {
+      $('rngGeneralVolume').addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        applyGeneralVolume(pct / 100);
+        $('lblGeneralVol').textContent = `${pct}%`;
+      });
+    }
 
     $('rngSpinSec').addEventListener('input', (e) => {
       maxSpinSec = Number(e.target.value) || 7;

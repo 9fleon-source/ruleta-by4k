@@ -537,6 +537,28 @@
       text-overflow: ellipsis;
       max-width: 100%;
     }
+    .drum-curr-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      max-width: 100%;
+    }
+    .drum-avatar {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 7.5px;
+      font-weight: 900;
+      color: #fff;
+      background-size: cover;
+      background-position: center;
+      border: 1px solid rgba(255, 255, 255, 0.75);
+    }
     .drum-curr {
       font-size: 12.5px;
       font-weight: 900;
@@ -917,7 +939,7 @@
 
       <!-- Fila 2: Podio + Consumo Responsable + Guía Digital VIP -->
       <div id="topActionsRetos" class="top-row">
-        <button id="btnOpenPodium" class="icon-action" type="button" title="Podio de la Noche">🏆</button>
+        <button id="btnOpenPodium" class="icon-action" type="button" title="Salón de la Fama / Podio">🏆</button>
         <button id="btnOpenLegal" class="icon-action" type="button" title="Consumo Responsable +18">🔞</button>
         <button id="btnOpenTokensGuide" class="icon-action" type="button" title="Guía 100% Digital VIP">⚖️</button>
       </div>
@@ -1057,6 +1079,11 @@
           </div>
         </div>
       </div>
+
+      <label style="font-size:12.5px;font-weight:800;display:block;margin-bottom:4px;">
+        🔊 Volumen General de la App: <span id="lblGeneralVol">80%</span>
+      </label>
+      <input id="rngGeneralVolume" type="range" min="0" max="100" step="10" value="80" style="width:100%;accent-color:var(--cyan);margin-bottom:12px;">
 
       <label style="font-size:12.5px;font-weight:800;display:block;margin-bottom:4px;">
         ⏱️ Duración máxima de giro: <span id="lblSpinMaxSec">7s</span>
