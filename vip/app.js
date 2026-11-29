@@ -877,7 +877,7 @@
       icon: '👑',
       title: 'Regla de la Mesa',
       color: '#F59E0B',
-      description: 'Quien hizo girar la ruleta señala con el dedo el reto que quiera ponerle al rival elegido.'
+      description: 'Quien hizo girar la ruleta elige libremente el reto que quiera ponerle al rival en juego.'
     };
 
     if (!includeWildcards || !hasShuffledWildcards) {
@@ -1287,7 +1287,7 @@
         activeTargetName = target ? target.name : null;
         activeChallengeUsesTargetRole = !!target;
         formattedChallengeText = target
-          ? `¡REGLA DE LA MESA! Quien giró la ruleta señala con el dedo el reto que quiera ponerle a ${target.name}.`
+          ? `¡REGLA DE LA MESA! Quien giró la ruleta elige el reto que quiera ponerle a ${target.name}.`
           : winningSlice.description;
       } else {
         activeTargetId = null;
@@ -1438,7 +1438,7 @@
       .replace(/\{mecanica_salvavidas\}/g, 'pide un consumo al mesero y valida con su QR')
       .replace(/\{mecanica_desempate\}/g, 'jueguen piedra, papel o tijera a 1 tiro')
       .replace(/\{mecanica_veto\}/g, 'tomen 2 tragos de castigo para saltar el reto')
-      .replace(/\{mecanica_duelo\}/g, 'señala a tu rival y desafíalo a duelo directo')
+      .replace(/\{mecanica_duelo\}/g, 'desafía a tu rival a duelo directo')
       .replace(/\{mecanica_doble\}/g, '¡Ronda Doble activada: se duplican los tragos del turno!');
 
     const vars = activeSession?.variables || {};
@@ -1499,19 +1499,19 @@
       };
     }
 
-    let jOp = 0.80, jLbl = isSpinning ? '⚖️ JUEZ...' : '⚖️ JUEZ', jCls = '';
+    let jOp = 0.80, jLbl = '⚖️ JUEZ', jCls = '';
     if (isModalView) {
-      if (isDuo && !activeJudgeName) { jOp = 0.40; jLbl = '🤝 MODO DÚO (1v1)'; }
-      else if (activeChallengeUsesJudgeRole && activeJudgeName) { jOp = 1.0; jLbl = '⚖️ JUEZ ACTIVO'; jCls = 'highlight-gold'; }
-      else { jOp = 0.90; jLbl = '⚖️ VEEDOR DEL TURNO'; }
+      if (isDuo && !activeJudgeName) { jOp = 0.40; }
+      else if (activeChallengeUsesJudgeRole && activeJudgeName) { jOp = 1.0; jCls = 'highlight-gold'; }
+      else { jOp = 0.90; }
     } else if (activeChallengeUsesJudgeRole && activeJudgeName && !isSpinning) {
       jOp = 1.0; jCls = 'highlight-gold';
     }
 
-    let tOp = 0.40, tLbl = isSpinning ? '🎯 RIVAL...' : '🎯 RIVAL', tCls = '';
+    let tOp = 0.40, tLbl = '🎯 RIVAL', tCls = '';
     if (isModalView) {
-      if (activeChallengeUsesTargetRole && activeTargetName) { tOp = 1.0; tLbl = '🎯 RIVAL'; tCls = 'highlight-pink'; }
-      else { tOp = 0.40; tLbl = '🎯 SIN RIVAL'; }
+      if (activeChallengeUsesTargetRole && activeTargetName) { tOp = 1.0; tCls = 'highlight-pink'; }
+      else { tOp = 0.40; }
     } else if (activeChallengeUsesTargetRole && activeTargetName && !isSpinning) {
       tOp = 1.0; tCls = 'highlight-pink';
     }
@@ -1914,7 +1914,17 @@
     $('qrScannerModal').style.display = 'flex';
     const helpBox = $('qrCameraHelpBox');
     const helpText = $('qrCameraHelpText');
+    const frameEl = $('qrScannerFrame');
+    const torchBtn = $('btnToggleTorch');
+    const waiterPinBox = $('waiterPinFallbackBox');
     if (helpBox) helpBox.style.display = 'none';
+    if (frameEl) frameEl.style.display = 'block';
+    if (torchBtn) torchBtn.style.display = '';
+    if (waiterPinBox) {
+      waiterPinBox.style.display = (qrScannerMode === 'waiter_picante' || qrScannerMode === 'waiter_salvavidas') ? 'block' : 'none';
+      const pinInp = $('inpWaiterPinFallback');
+      if (pinInp) pinInp.value = '';
+    }
     $('lblScannerHint').textContent = 'Apunta la cámara al código QR del hablador de tu mesa o del carné del mesero.';
 
     // Aviso breve por voz al requerir desbloqueo QR (cola secuencial sin superposición)
@@ -1924,16 +1934,24 @@
       speakText('Pide al mesero escanear su carné QR para desbloquear.');
     }
 
+    const hideDeadCameraFrame = () => {
+      if (frameEl) frameEl.style.display = 'none';
+      if (torchBtn) torchBtn.style.display = 'none';
+    };
+
     const video = $('qrVideo');
     const ua = navigator.userAgent || '';
     const isInAppWebView = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Line\//i.test(ua);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('lblScannerHint').textContent = '⚠️ Tu navegador restringe la cámara en vivo.';
+      hideDeadCameraFrame();
+      $('lblScannerHint').textContent = '⚠️ Tu navegador restringe la cámara web en vivo.';
       if (helpBox && helpText) {
         helpText.innerHTML = isInAppWebView
-          ? 'Estás en el navegador interno de una red social. Usa <strong>"📷 Tomar Foto del QR"</strong> abajo (funciona sin permiso web) o abre este enlace en <strong>Chrome / Safari</strong>.'
-          : 'Este navegador no expone cámara en vivo. Toca <strong>"📷 Tomar Foto del QR"</strong> abajo o apunta directo con la cámara normal de tu celular.';
+          ? 'Estás en el navegador interno de una red social. Usa <strong>"📷 Tomar Foto al QR (1 toque)"</strong> abajo o abre este enlace en <strong>Chrome / Safari</strong>.'
+          : (qrScannerMode === 'bar'
+              ? 'Usa <strong>"📷 Tomar Foto al QR (1 toque)"</strong> abajo (abre directo tu cámara, sin buscar archivos) o escanea con la cámara normal de tu celular para entrar ya desbloqueado.'
+              : 'Usa <strong>"📷 Tomar Foto al QR (1 toque)"</strong> abajo o pídele al mesero ingresar su llave arriba.');
         helpBox.style.display = 'block';
       }
       return;
@@ -1992,6 +2010,7 @@
       };
       qrScanRaf = requestAnimationFrame(scanLoop);
     } catch (err) {
+      hideDeadCameraFrame();
       const errName = (err && err.name) ? err.name : '';
       let permState = '';
       try {
@@ -2001,14 +2020,20 @@
         }
       } catch (_) {}
 
-      $('lblScannerHint').textContent = '⚠️ Permiso de cámara bloqueado en el navegador.';
+      $('lblScannerHint').textContent = '⚠️ Permiso de cámara web bloqueado en este sitio.';
       if (helpBox && helpText) {
         if (isInAppWebView) {
-          helpText.innerHTML = '<strong>Abre en Chrome/Safari o usa Foto Nativa:</strong> WhatsApp/Instagram bloquean la cámara web. Toca el botón dorado <strong>"📷 Tomar Foto del QR"</strong> abajo (no requiere permiso web).';
+          helpText.innerHTML = '<strong>Usa "📷 Tomar Foto al QR (1 toque)" o abre en Chrome/Safari:</strong> WhatsApp/Instagram bloquean el video web.';
         } else if (permState === 'denied' || errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-          helpText.innerHTML = '<strong>Solución rápida (2 opciones):</strong><br>1. Toca <strong>"📷 Tomar Foto del QR"</strong> abajo (usa tu cámara nativa sin permisos web).<br>2. O habilita el permiso: toca el ícono del <strong>candado / ajustes</strong> en tu navegador (o Ajustes del teléfono → Apps → Chrome/Brave/Safari → Permisos → Cámara) y pulsa <em>Reintentar</em>.';
+          helpText.innerHTML =
+            '<strong>Por privacidad de Chrome, una ventana pop-up no puede desbloquear un permiso ya negado en este dominio.</strong><br>' +
+            '• <strong>Opción rápida:</strong> Toca <strong>"📷 Tomar Foto al QR (1 toque)"</strong> abajo (abre tu cámara al instante).<br>' +
+            '• <strong>Para activar video en vivo:</strong> Toca el ícono de ajustes/ⓘ junto a la URL arriba → <em>Permisos → Cámara → Permitir</em> y pulsa <em>Reintentar</em>.' +
+            (qrScannerMode === 'bar'
+              ? '<br>• <strong>Consejo de mesa:</strong> Si apuntas la cámara normal de tu celular al QR del hablador, entra directo sin pedir cámara web.'
+              : '');
         } else {
-          helpText.innerHTML = 'No se pudo iniciar el video en vivo. Usa <strong>"📷 Tomar Foto del QR"</strong> abajo (funciona en cualquier celular) o ingresa la llave manual.';
+          helpText.innerHTML = 'No se pudo iniciar el video en vivo. Usa <strong>"📷 Tomar Foto al QR (1 toque)"</strong> abajo o ingresa la llave manual.';
         }
         helpBox.style.display = 'block';
       }
@@ -2644,6 +2669,21 @@
         startQrScanner();
       });
     }
+
+    const submitWaiterPinFallback = () => {
+      const val = ($('inpWaiterPinFallback')?.value || '').trim();
+      if (!val) {
+        showToast('Ingresa la llave o PIN del mesero', '#ef4444');
+        return;
+      }
+      handleDecodedQrValue(val);
+    };
+    $('btnValidateWaiterPin')?.addEventListener('click', submitWaiterPinFallback);
+    $('inpWaiterPinFallback')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitWaiterPinFallback();
+    });
+
+    window.addEventListener('orientationchange', () => setTimeout(resizeWheelCanvas, 180));
 
     $('inpQrImageFallback').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];

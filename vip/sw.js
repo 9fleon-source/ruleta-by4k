@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ruleta-by4k-vip-v5.2.0';
+const CACHE_NAME = 'ruleta-by4k-vip-v5.2.1';
 const APP_SHELL = [
   './',
   './index.html',
