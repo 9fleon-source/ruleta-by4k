@@ -971,7 +971,7 @@
       ctx.strokeStyle = 'rgba(7, 8, 17, 0.78)';
       ctx.stroke();
 
-      // Etiqueta alineada desde el borde exterior hacia adentro (nunca de cabeza)
+      // Etiqueta adaptativa con saltos de línea según cantidad de participantes y puntos suspensivos solo si excede
       const mid = ((start + sliceArc / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       const isLeftHalf = mid > Math.PI / 2 && mid < (3 * Math.PI) / 2;
 
@@ -979,7 +979,23 @@
       ctx.translate(cx, cy);
       ctx.rotate(isLeftHalf ? mid + Math.PI : mid);
 
-      let fontSize = slices.length <= 8 ? 14 : (slices.length <= 14 ? 11.5 : 9.5);
+      const count = Math.max(1, slices.length);
+      const chordH = count === 1 ? radius : 2 * (radius * 0.48) * Math.sin(sliceArc / 2);
+      let fontSize, maxLines;
+      if (count <= 7) {
+        maxLines = 3;
+        fontSize = Math.max(12, Math.min(16.5, radius * 0.09));
+      } else if (count <= 11) {
+        maxLines = 2;
+        fontSize = Math.max(10.5, Math.min(14.5, radius * 0.08));
+      } else if (count <= 16) {
+        maxLines = 2;
+        fontSize = Math.max(9, Math.min(12.5, Math.min(radius * 0.07, chordH * 0.42)));
+      } else {
+        maxLines = 1;
+        fontSize = Math.max(8, Math.min(11, Math.min(radius * 0.062, chordH * 0.66)));
+      }
+
       ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
       ctx.fillStyle = '#ffffff';
       ctx.shadowColor = 'rgba(0,0,0,0.82)';
@@ -988,13 +1004,56 @@
 
       const label = s.isWildcard ? `${s.icon} ${s.title}` : s.title;
       const outerLimit = radius - 14;
-      if (isLeftHalf) {
-        ctx.textAlign = 'left';
-        ctx.fillText(label, -outerLimit, 0, radius * 0.62);
-      } else {
-        ctx.textAlign = 'right';
-        ctx.fillText(label, outerLimit, 0, radius * 0.62);
+      const maxTextW = Math.max(24, radius * 0.62);
+
+      // Envolver en palabras hasta maxLines; si sobra texto agregar '...'
+      const words = label.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      let truncated = false;
+      for (let wi = 0; wi < words.length; wi++) {
+        const w = words[wi];
+        const test = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(test).width <= maxTextW) {
+          cur = test;
+        } else if (lines.length + 1 < maxLines) {
+          if (cur) lines.push(cur);
+          cur = w;
+        } else {
+          // Última línea permitida: ajustar con '...'
+          let baseStr = cur ? `${cur} ${w}` : w;
+          while (baseStr.length > 1 && ctx.measureText(`${baseStr}...`).width > maxTextW) {
+            baseStr = baseStr.slice(0, -1);
+          }
+          lines.push(`${baseStr}...`);
+          cur = '';
+          truncated = true;
+          break;
+        }
       }
+      if (!truncated && cur) {
+        let finalStr = cur;
+        if (ctx.measureText(finalStr).width > maxTextW) {
+          while (finalStr.length > 1 && ctx.measureText(`${finalStr}...`).width > maxTextW) {
+            finalStr = finalStr.slice(0, -1);
+          }
+          finalStr = `${finalStr}...`;
+        }
+        lines.push(finalStr);
+      }
+
+      const lineH = fontSize * 1.14;
+      const totalH = (lines.length - 1) * lineH;
+      lines.forEach((ln, li) => {
+        const ly = -totalH / 2 + li * lineH;
+        if (isLeftHalf) {
+          ctx.textAlign = 'left';
+          ctx.fillText(ln, -outerLimit, ly);
+        } else {
+          ctx.textAlign = 'right';
+          ctx.fillText(ln, outerLimit, ly);
+        }
+      });
       ctx.restore();
 
       // Clavija perimetral blanca
@@ -1406,30 +1465,38 @@
     const jw = windowFor(drumRollJudge, activeJudgeName, isDuo ? 'Mesa libre' : 'Rotativo');
     const tw = windowFor(drumRollTarget, activeChallengeUsesTargetRole ? activeTargetName : null, '—');
 
-    function drumAvatarHtml(name) {
+    function drumAvatarHtml(name, borderCol) {
       const p = participants.find((x) => x.active && x.name === name);
-      if (!p) return '';
-      if (p.photoDataUrl) {
-        return `<span class="drum-avatar" style="background-image:url('${p.photoDataUrl}');"></span>`;
+      if (!p) {
+        return `<span class="drum-side-avatar" style="background:rgba(255,255,255,0.06);border-color:${borderCol};font-size:15px;">👤</span>`;
       }
-      return `<span class="drum-avatar" style="background:${p.color};">${getInitials(p.name)}</span>`;
+      if (p.photoDataUrl) {
+        return `<span class="drum-side-avatar" style="background-image:url('${p.photoDataUrl}');border-color:${borderCol};"></span>`;
+      }
+      return `<span class="drum-side-avatar" style="background:${p.color};border-color:${borderCol};">${getInitials(p.name)}</span>`;
     }
 
     return `
       <div class="drum-box ${jCls}" style="opacity:${jOp};border-color:${jCls ? '#ffd700' : 'rgba(255,215,0,0.48)'};">
-        <div class="drum-label" style="color:#ffd700;">${jLbl}</div>
-        <div class="drum-window">
-          ${jw.prev ? `<div class="drum-prev">${jw.prev}</div>` : ''}
-          <div class="drum-curr-wrap">${drumAvatarHtml(jw.curr)}<div class="drum-curr">${jw.curr}</div></div>
-          ${jw.next ? `<div class="drum-next">${jw.next}</div>` : ''}
+        ${drumAvatarHtml(jw.curr, '#ffd700')}
+        <div class="drum-body">
+          <div class="drum-label" style="color:#ffd700;">${jLbl}</div>
+          <div class="drum-window">
+            ${jw.prev ? `<div class="drum-prev">${jw.prev}</div>` : ''}
+            <div class="drum-curr">${jw.curr}</div>
+            ${jw.next ? `<div class="drum-next">${jw.next}</div>` : ''}
+          </div>
         </div>
       </div>
       <div class="drum-box ${tCls}" style="opacity:${tOp};border-color:${tCls ? '#ff007f' : 'rgba(0,240,255,0.42)'};">
-        <div class="drum-label" style="color:${tCls ? '#ff007f' : '#00f0ff'};">${tLbl}</div>
-        <div class="drum-window">
-          ${tw.prev ? `<div class="drum-prev">${tw.prev}</div>` : ''}
-          <div class="drum-curr-wrap">${drumAvatarHtml(tw.curr)}<div class="drum-curr">${tw.curr}</div></div>
-          ${tw.next ? `<div class="drum-next">${tw.next}</div>` : ''}
+        ${drumAvatarHtml(tw.curr, tCls ? '#ff007f' : '#00f0ff')}
+        <div class="drum-body">
+          <div class="drum-label" style="color:${tCls ? '#ff007f' : '#00f0ff'};">${tLbl}</div>
+          <div class="drum-window">
+            ${tw.prev ? `<div class="drum-prev">${tw.prev}</div>` : ''}
+            <div class="drum-curr">${tw.curr}</div>
+            ${tw.next ? `<div class="drum-next">${tw.next}</div>` : ''}
+          </div>
         </div>
       </div>
     `;
@@ -1481,7 +1548,10 @@
           <div style="font-size:44px;">${winningSlice.icon}</div>
           <div style="font-size:20px;font-weight:900;color:${winningSlice.color};margin-top:4px;">${winningSlice.title.toUpperCase()}</div>
           ${winningSlice.key === 'W:DICTADOR' ? `<div class="drums-bar" style="padding:0;margin:10px 0 8px;">${buildRoleDrumsHtml(true)}</div>` : ''}
-          <div class="challenge-box">${formattedChallengeText}</div>
+          <div class="challenge-box">
+            <div>${formattedChallengeText}</div>
+            <button type="button" onclick="replayChallengeVoice()" style="margin-top:8px;padding:4px 11px;border-radius:99px;border:1px solid rgba(0,240,255,0.55);background:rgba(0,240,255,0.14);color:var(--cyan);font-size:11.5px;font-weight:800;cursor:pointer;">🗣️ Repetir reto por voz</button>
+          </div>
           <button class="btn-gold" type="button" onclick="dismissWinner(false)">¡Entendido / Continuar!</button>
         </div>
       `;
@@ -1514,7 +1584,10 @@
 
       <div class="drums-bar" style="padding:0;margin:10px 0 8px;">${buildRoleDrumsHtml(true)}</div>
 
-      <div class="challenge-box">${formattedChallengeText}</div>
+      <div class="challenge-box">
+        <div>${formattedChallengeText}</div>
+        <button type="button" onclick="replayChallengeVoice()" style="margin-top:8px;padding:4px 11px;border-radius:99px;border:1px solid rgba(0,240,255,0.55);background:rgba(0,240,255,0.14);color:var(--cyan);font-size:11.5px;font-weight:800;cursor:pointer;">🗣️ Repetir reto por voz</button>
+      </div>
 
       ${showTimer ? `
         <div style="padding:8px 12px;border-radius:12px;background:rgba(0,0,0,0.25);border:1px solid var(--border);margin-bottom:14px;text-align:center;">
@@ -1550,6 +1623,11 @@
     `;
     modal.style.display = 'flex';
   }
+
+  window.replayChallengeVoice = function() {
+    if (!formattedChallengeText) return;
+    speakText(formattedChallengeText, true);
+  };
 
   window.adjustPwaTimer = function(delta) {
     if (challengeTimerRunning) return;
