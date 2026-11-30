@@ -682,7 +682,7 @@
           <img src="logo.png" alt="Icono Oficial Ruleta By4K" class="hero-logo">
         </div>
         <div>
-          <span class="eyebrow">🎉 Juego Social para Adultos (+18) • v5.2</span>
+          <span class="eyebrow">🎉 Juego Social para Adultos (+18) • v5.3</span>
         </div>
         <h1>
           Prende cualquier reunión con <span class="gradient-text">Ruleta By4K</span>
@@ -1010,6 +1010,18 @@
               </a>
             </div>
           </div>
+
+          <!-- DIRECTORIO COLAPSABLE DE BARES ALIADOS (GOOGLE SHEETS LIVE) -->
+          <div style="margin-top:22px;background:var(--bg-card);border:1px solid rgba(255,215,0,0.34);border-radius:18px;overflow:hidden;">
+            <button id="btnLandingAlliedToggle" type="button" onclick="toggleLandingAlliedBars()" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px;background:rgba(255,215,0,0.06);border:none;color:var(--gold,#ffd700);font-size:15px;font-weight:800;cursor:pointer;text-align:left;">
+              <span id="lblLandingAlliedCount">📍 Bares Aliados VIP (1 disponible)</span>
+              <span id="lblLandingAlliedArrow" style="font-size:13px;">▼</span>
+            </button>
+            <div id="landingAlliedBody" style="display:none;padding:16px 18px;border-top:1px solid var(--border);">
+              <input id="inpLandingAlliedSearch" type="text" placeholder="Buscar bar o ciudad..." oninput="filterLandingAlliedBars()" style="display:none;width:100%;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid var(--border);color:#fff;font-size:13.5px;margin-bottom:12px;">
+              <div id="landingAlliedList" style="display:grid;gap:10px;max-height:290px;overflow-y:auto;"></div>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -1058,6 +1070,102 @@
       else if (h === 'planes') openLandingTab('planes', true);
       else if (h === 'bares') openLandingTab('bares', true);
       else openLandingTab('inicio', false);
+    })();
+
+    const LANDING_TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbzrv9hrfcp9m273JQkSlR2TfVSpN6qHTJVEHnWWDeJRinK1WaNgm25_pPBFkZH3yqrK/exec';
+    const LANDING_DEFAULT_BARS = [
+      {
+        name: 'La Fórmula VIP',
+        city: 'Bogotá',
+        address: 'Zona Rosa / Chapinero',
+        instagram: '@laformula_vip',
+        promo: 'Boliranas, Shots de la Casa y Zona VIP Gratis',
+        estado: 'ACTIVO'
+      }
+    ];
+    let landingBarsCache = [...LANDING_DEFAULT_BARS];
+    let landingBarsExpanded = false;
+
+    function escLandingHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderLandingAlliedBars() {
+      const countEl = document.getElementById('lblLandingAlliedCount');
+      const listEl = document.getElementById('landingAlliedList');
+      const searchEl = document.getElementById('inpLandingAlliedSearch');
+      if (!countEl || !listEl) return;
+
+      const activeBars = landingBarsCache.filter((b) => String(b.estado || 'ACTIVO').toUpperCase() !== 'INACTIVO');
+      const total = activeBars.length;
+      countEl.textContent = `📍 Bares Aliados VIP (${total} ${total === 1 ? 'disponible' : 'disponibles'})`;
+      if (searchEl) searchEl.style.display = total > 4 ? 'block' : 'none';
+
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+      const filtered = !q
+        ? activeBars
+        : activeBars.filter((b) =>
+            `${b.name} ${b.city} ${b.address} ${b.promo}`.toLowerCase().includes(q)
+          );
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Sin establecimientos que coincidan con "${escLandingHtml(q)}".</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((b) => {
+        const ig = String(b.instagram || '').trim();
+        const igClean = ig.replace(/^@/, '');
+        const igHtml = igClean
+          ? `<a href="https://www.instagram.com/${encodeURIComponent(igClean)}" target="_blank" rel="noopener" style="color:var(--cyan,#00f0ff);font-weight:700;font-size:12.5px;text-decoration:none;white-space:nowrap;">${escLandingHtml(ig.startsWith('@') ? ig : '@' + ig)}</a>`
+          : '';
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
+            <div>
+              <div style="font-weight:800;font-size:14px;color:#fff;">🍸 ${escLandingHtml(b.name)} <span style="color:#94a3b8;font-weight:600;">• ${escLandingHtml(b.city || 'Colombia')}</span></div>
+              ${b.address ? `<div style="font-size:12px;color:#94a3b8;margin-top:2px;">📍 ${escLandingHtml(b.address)}</div>` : ''}
+              <div style="font-size:12.5px;color:#cbd5e1;margin-top:3px;">${escLandingHtml(b.promo || 'Zona VIP Gratis en Mesa')}</div>
+            </div>
+            ${igHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleLandingAlliedBars() {
+      landingBarsExpanded = !landingBarsExpanded;
+      const body = document.getElementById('landingAlliedBody');
+      const arrow = document.getElementById('lblLandingAlliedArrow');
+      if (body) body.style.display = landingBarsExpanded ? 'block' : 'none';
+      if (arrow) arrow.textContent = landingBarsExpanded ? '▲' : '▼';
+    }
+
+    function filterLandingAlliedBars() {
+      renderLandingAlliedBars();
+    }
+
+    (async function hydrateLandingAlliedBars() {
+      renderLandingAlliedBars();
+      try {
+        const res = await fetch(LANDING_TELEMETRY_URL);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Array.isArray(data.bares_aliados) && data.bares_aliados.length > 0) {
+          landingBarsCache = data.bares_aliados.map((m) => ({
+            name: m.bar_name || m.nombre || m.name || 'Bar Aliado VIP',
+            city: m.ciudad || m.city || 'Colombia',
+            address: m.direccion || m.address || '',
+            instagram: m.instagram || m.ig || '',
+            promo: m.promo || m.amenidades || 'Zona VIP Gratis en Mesa',
+            estado: m.estado || 'ACTIVO'
+          }));
+          renderLandingAlliedBars();
+        }
+      } catch (_) {}
     })();
   </script>
 

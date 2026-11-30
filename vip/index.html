@@ -421,9 +421,18 @@
       box-shadow: 0 0 12px rgba(0, 255, 136, 0.55);
       animation: pulseSweep 1.2s infinite alternate;
     }
+    .sweep-yellow {
+      border-color: var(--gold) !important;
+      box-shadow: 0 0 14px rgba(255, 215, 0, 0.65);
+      animation: pulseSweepYellow 1.1s infinite alternate;
+    }
     @keyframes pulseSweep {
       from { box-shadow: 0 0 4px rgba(0, 255, 136, 0.35); }
       to { box-shadow: 0 0 16px rgba(0, 255, 136, 0.9); }
+    }
+    @keyframes pulseSweepYellow {
+      from { box-shadow: 0 0 5px rgba(255, 215, 0, 0.4); }
+      to { box-shadow: 0 0 18px rgba(255, 215, 0, 0.95); }
     }
 
     /* Logo (izquierda) + Letrero Neón del Bar (derecha) */
@@ -625,21 +634,6 @@
     .floating-bubble.is-judge {
       border: 2.8px solid #ffd700 !important;
       box-shadow: 0 0 18px rgba(255, 215, 0, 0.85) !important;
-    }
-    .bubble-judge-badge {
-      position: absolute;
-      top: -5px;
-      right: -5px;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: #ffd700;
-      border: 1.5px solid #000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      box-shadow: 0 0 8px rgba(255, 215, 0, 0.8);
     }
     .wheel-pointer {
       position: absolute;
@@ -1098,8 +1092,14 @@
 
       <!-- Directorio en vivo de Bares Aliados -->
       <div style="margin-top:16px;">
-        <div style="font-size:12px;font-weight:900;color:var(--gold);">📍 Bares Aliados VIP (Juega Gratis en Mesa):</div>
-        <div id="alliedBarsContainer" class="bars-list"></div>
+        <button id="btnToggleAlliedBars" type="button" onclick="toggleAlliedBarsDirectory()" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.38);color:var(--gold);font-size:12px;font-weight:900;cursor:pointer;text-align:left;">
+          <span id="lblAlliedBarsCount">📍 Bares Aliados VIP (1 disponible)</span>
+          <span id="lblAlliedBarsArrow" style="font-size:12px;">▼</span>
+        </button>
+        <div id="alliedBarsCollapsible" style="display:none;margin-top:8px;">
+          <input id="inpAlliedBarsSearch" type="text" placeholder="Buscar bar o ciudad..." oninput="filterAlliedBarsDirectory()" style="display:none;width:100%;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid var(--border);color:#fff;font-size:12px;margin-bottom:8px;">
+          <div id="alliedBarsContainer" class="bars-list" style="max-height:210px;overflow-y:auto;"></div>
+        </div>
       </div>
 
       <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#94a3b8;">
@@ -1198,6 +1198,11 @@
   <!-- MODAL GANADOR / RETO -->
   <div id="winnerModal" class="modal-backdrop">
     <div class="modal-card" id="winnerModalCard"></div>
+  </div>
+
+  <!-- MODAL PAUSA POR DEUDA (>= 3 COPAS/SHOTS PENDIENTES DEL JUEZ) -->
+  <div id="debtPauseModal" class="modal-backdrop" style="z-index:95;">
+    <div class="modal-card" id="debtPauseModalCard" style="border-color:#ff3b5c;max-width:430px;"></div>
   </div>
 
   <!-- MODAL PARTICIPANTES (SOLO FOTO SELFIE EN MEMORIA DE SESIÓN) -->

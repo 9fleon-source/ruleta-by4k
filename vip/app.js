@@ -8,13 +8,38 @@
   const LS_SESSION = 'by4k_pwa_vip_session_v5';
   const LS_LAST_EPOCH = 'by4k_pwa_last_true_epoch_v5';
   const LS_ALLIED_BARS = 'by4k_pwa_allied_bars_v5';
+  const LS_LEARNED_BARS = 'by4k_pwa_learned_bars_backup_v5';
 
   const DEFAULT_BARS = [
     {
+      bar_id: 'BAR-LA-FORMULA-VIP-BOG-01',
       name: 'La Fórmula VIP',
+      bar_name: 'La Fórmula VIP',
       city: 'Bogotá',
+      ciudad: 'Bogotá',
+      address: 'Zona Rosa / Chapinero',
+      direccion: 'Zona Rosa / Chapinero',
       instagram: '@laformula_vip',
-      promo: 'Boliranas, Shots de la Casa y Zona VIP Gratis'
+      promo: 'Boliranas, Shots de la Casa y Zona VIP Gratis',
+      valid_until: '2027-12-31',
+      backup_code: 'VIP-FORMULA',
+      session_lock_hours: 12,
+      waiter_qr_hash: 'c8f3e5891a27e74d1a498b5a03e67027b4010b91d2918e7751965a39f993d987',
+      features_enabled: ['barra', 'bolirana', 'mecato', 'instagram', 'social_vip'],
+      variables: {
+        bar_name: 'La Fórmula VIP',
+        shot_casa: 'Shot Puro o Cóctel de la Casa',
+        cerveza_premium: 'Cerveza Corona',
+        cerveza_general: 'Cerveza',
+        juego_bar: 'las 2 Boliranas',
+        mecato_bar: 'papas, chicharrones o mecato',
+        promo_noche: 'Cubetazo o Combo VIP',
+        ig_bar: '@laformula_vip',
+        ig_app: '@By4K.app'
+      },
+      qr_actual: '',
+      qr_anterior: '',
+      estado: 'ACTIVO'
     }
   ];
 
@@ -84,6 +109,8 @@
   let activeChallengeUsesJudgeRole = false;
   let activeChallengeUsesTargetRole = false;
   let completedChallengeTurnsCount = 0;
+  let isHallOfFameSweeping = false;
+  let debtPauseParticipantId = null;
   let hasSpokenInitialRules = false;
   let neonRingPhase = 0;
   let drumRollJudge = 0;
@@ -448,10 +475,173 @@
   }
 
   // --- SINCRONIZACIÓN DE RELOJ OFICIAL Y DIRECTORIO DE BARES ALIADOS ---
+  let cachedAlliedBarsList = [...DEFAULT_BARS];
+  let alliedBarsExpanded = false;
+
+  function unwrapQrTokenStr(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    if (s.startsWith('http://') || s.startsWith('https://')) {
+      try {
+        const u = new URL(s);
+        const param = u.searchParams.get('qr') || u.searchParams.get('p') || u.searchParams.get('code');
+        if (param) return param.trim();
+      } catch (_) {}
+    }
+    return s;
+  }
+
+  function mapSheetBarRecord(m) {
+    const rawName = String(m.bar_name || m.nombre || m.name || 'Bar Aliado VIP').trim();
+    let feats = m.features_enabled || m.featuresEnabled;
+    if (typeof feats === 'string') {
+      try { feats = JSON.parse(feats); } catch (_) { feats = null; }
+    }
+    let vars = m.variables;
+    if (typeof vars === 'string') {
+      try { vars = JSON.parse(vars); } catch (_) { vars = null; }
+    }
+    const cleanVars = (vars && typeof vars === 'object') ? { bar_name: rawName, ...vars } : { bar_name: rawName };
+    return {
+      bar_id: String(m.bar_id || m.barId || '').trim(),
+      name: rawName,
+      bar_name: rawName,
+      city: String(m.ciudad || m.city || 'Colombia').trim(),
+      ciudad: String(m.ciudad || m.city || 'Colombia').trim(),
+      address: String(m.direccion || m.address || '').trim(),
+      direccion: String(m.direccion || m.address || '').trim(),
+      instagram: String(m.instagram || m.ig || '').trim(),
+      promo: String(m.promo || m.amenidades || 'Zona VIP Gratis en Mesa').trim(),
+      valid_until: String(m.valid_until || m.validUntil || '2027-12-31').trim(),
+      backup_code: String(m.backup_code || m.backupCode || '').trim().toUpperCase(),
+      session_lock_hours: Math.max(1, Math.min(24, Number(m.session_lock_hours) || 12)),
+      waiter_qr_hash: String(m.waiter_qr_hash || m.waiterQrHash || '').trim(),
+      features_enabled: Array.isArray(feats) && feats.length > 0 ? feats.map(String) : ['barra', 'mecato', 'instagram', 'social_vip'],
+      variables: cleanVars,
+      qr_actual: String(m.qr_actual || m.qrActual || '').trim(),
+      qr_anterior: String(m.qr_anterior || m.qrAnterior || '').trim(),
+      estado: String(m.estado || 'ACTIVO').trim().toUpperCase()
+    };
+  }
+
+  function getMergedPwaKnownBars() {
+    let sheetList = [];
+    let learnedList = [];
+    try { sheetList = JSON.parse(localStorage.getItem(LS_ALLIED_BARS) || '[]'); } catch (_) { sheetList = []; }
+    try { learnedList = JSON.parse(localStorage.getItem(LS_LEARNED_BARS) || '[]'); } catch (_) { learnedList = []; }
+    const byKey = new Map();
+    function putBar(rawBar, preferIncoming) {
+      const b = mapSheetBarRecord(rawBar);
+      const key = (b.bar_id || b.name).toUpperCase();
+      if (!key) return;
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, b);
+        return;
+      }
+      const primary = preferIncoming ? b : prev;
+      const secondary = preferIncoming ? prev : b;
+      byKey.set(key, {
+        ...primary,
+        qr_actual: primary.qr_actual || secondary.qr_actual,
+        qr_anterior: primary.qr_anterior || (secondary.qr_anterior || secondary.qr_actual),
+        backup_code: primary.backup_code || secondary.backup_code,
+        waiter_qr_hash: primary.waiter_qr_hash || secondary.waiter_qr_hash
+      });
+    }
+    DEFAULT_BARS.forEach((b) => putBar(b, false));
+    if (Array.isArray(learnedList)) learnedList.forEach((b) => putBar(b, true));
+    if (Array.isArray(sheetList)) sheetList.forEach((b) => putBar(b, true));
+    return Array.from(byKey.values());
+  }
+
+  function recordPwaScannedBar(barObj, rawQrPayload) {
+    try {
+      const cleanRaw = String(rawQrPayload || '').trim();
+      const rec = mapSheetBarRecord(barObj);
+      const key = (rec.bar_id || rec.name).toUpperCase();
+      let learned = [];
+      try { learned = JSON.parse(localStorage.getItem(LS_LEARNED_BARS) || '[]'); } catch (_) { learned = []; }
+      if (!Array.isArray(learned)) learned = [];
+      const idx = learned.findIndex((x) => String(x.bar_id || x.name || '').trim().toUpperCase() === key);
+      if (cleanRaw) {
+        const prevActual = idx >= 0 ? String(learned[idx].qr_actual || '') : rec.qr_actual;
+        const prevAnterior = idx >= 0 ? String(learned[idx].qr_anterior || '') : rec.qr_anterior;
+        if (prevActual && prevActual !== cleanRaw) {
+          rec.qr_actual = cleanRaw;
+          rec.qr_anterior = prevActual;
+        } else {
+          rec.qr_actual = cleanRaw;
+          rec.qr_anterior = rec.qr_anterior || prevAnterior;
+        }
+      }
+      if (idx >= 0) learned[idx] = rec;
+      else learned.push(rec);
+      localStorage.setItem(LS_LEARNED_BARS, JSON.stringify(learned));
+    } catch (_) {}
+  }
+
+  function findPwaMatchingBar(bars, { barId = '', rawInput = '' }) {
+    const cleanId = String(barId || '').trim().toUpperCase();
+    const cleanRaw = String(rawInput || '').trim();
+    const token = unwrapQrTokenStr(cleanRaw);
+    if (cleanId) {
+      const byId = bars.find((b) => String(b.bar_id || '').trim().toUpperCase() === cleanId);
+      if (byId) return byId;
+    }
+    if (cleanRaw || token) {
+      const upper = token.toUpperCase();
+      return bars.find((b) => {
+        const code = String(b.backup_code || '').trim().toUpperCase();
+        if (code && upper && code === upper) return true;
+        const actTok = unwrapQrTokenStr(b.qr_actual);
+        const prevTok = unwrapQrTokenStr(b.qr_anterior);
+        const hitAct = b.qr_actual && (cleanRaw === b.qr_actual || (token && token === actTok));
+        const hitPrev = b.qr_anterior && (cleanRaw === b.qr_anterior || (token && token === prevTok));
+        return !!(hitAct || hitPrev);
+      }) || null;
+    }
+    return null;
+  }
+
+  window.toggleAlliedBarsDirectory = function() {
+    alliedBarsExpanded = !alliedBarsExpanded;
+    const panel = $('alliedBarsCollapsible');
+    const arrow = $('lblAlliedBarsArrow');
+    if (panel) panel.style.display = alliedBarsExpanded ? 'block' : 'none';
+    if (arrow) arrow.textContent = alliedBarsExpanded ? '▲' : '▼';
+  };
+
+  window.filterAlliedBarsDirectory = function() {
+    renderAlliedBars(cachedAlliedBarsList);
+  };
+
   function renderAlliedBars(bars) {
     const box = $('alliedBarsContainer');
-    const list = Array.isArray(bars) && bars.length > 0 ? bars : DEFAULT_BARS;
-    box.innerHTML = list.slice(0, 6).map((b) => {
+    const countLbl = $('lblAlliedBarsCount');
+    const searchInp = $('inpAlliedBarsSearch');
+    const rawList = Array.isArray(bars) && bars.length > 0 ? bars.map(mapSheetBarRecord) : DEFAULT_BARS;
+    const activeList = rawList.filter((b) => b.estado !== 'INACTIVO');
+    cachedAlliedBarsList = activeList.length > 0 ? activeList : DEFAULT_BARS;
+
+    if (countLbl) {
+      const n = cachedAlliedBarsList.length;
+      countLbl.textContent = `📍 Bares Aliados VIP (${n} ${n === 1 ? 'disponible' : 'disponibles'})`;
+    }
+    if (searchInp) {
+      searchInp.style.display = cachedAlliedBarsList.length > 4 ? 'block' : 'none';
+    }
+    const q = (searchInp ? searchInp.value : '').trim().toLowerCase();
+    const visible = !q
+      ? cachedAlliedBarsList
+      : cachedAlliedBarsList.filter((b) => `${b.name} ${b.city} ${b.address} ${b.promo}`.toLowerCase().includes(q));
+
+    if (!box) return;
+    if (visible.length === 0) {
+      box.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;padding:8px;">Sin resultados para "${q}"</div>`;
+      return;
+    }
+    box.innerHTML = visible.map((b) => {
       const igClean = (b.instagram || '').replace(/^@/, '');
       const igLink = igClean
         ? `<a href="https://www.instagram.com/${encodeURIComponent(igClean)}" target="_blank" rel="noopener">${b.instagram.startsWith('@') ? b.instagram : '@' + b.instagram}</a>`
@@ -460,6 +650,7 @@
         <div class="bar-item">
           <div>
             <div style="font-weight:800;color:#fff;">🍸 ${b.name} <span style="color:#94a3b8;font-weight:600;">• ${b.city || 'Colombia'}</span></div>
+            ${b.address ? `<div style="font-size:10px;color:#94a3b8;">📍 ${b.address}</div>` : ''}
             <div style="font-size:10.5px;color:#cbd5e1;">${b.promo || 'Zona VIP Gratis en Mesa'}</div>
           </div>
           ${igLink}
@@ -468,7 +659,7 @@
     }).join('');
   }
 
-  async function fetchServerClockAndBars() {
+  async function fetchServerClockAndBars(timeoutMs = 3500) {
     try {
       const cached = JSON.parse(localStorage.getItem(LS_ALLIED_BARS) || 'null');
       renderAlliedBars(cached || DEFAULT_BARS);
@@ -478,7 +669,7 @@
 
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3500);
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
       const res = await fetch(TELEMETRY_URL, { signal: ctrl.signal });
       clearTimeout(t);
       if (res.ok) {
@@ -488,17 +679,14 @@
           persistLastTrueEpoch();
         }
         if (data && Array.isArray(data.bares_aliados) && data.bares_aliados.length > 0) {
-          const mapped = data.bares_aliados.map((m) => ({
-            name: m.nombre || m.name || 'Bar Aliado VIP',
-            city: m.ciudad || m.city || 'Colombia',
-            instagram: m.instagram || m.ig || '',
-            promo: m.promo || m.amenidades || 'Zona VIP Gratis en Mesa'
-          }));
+          const mapped = data.bares_aliados.map(mapSheetBarRecord);
           localStorage.setItem(LS_ALLIED_BARS, JSON.stringify(mapped));
           renderAlliedBars(mapped);
+          return mapped;
         }
       }
     } catch (_) {}
+    return null;
   }
 
   function persistLastTrueEpoch() {
@@ -531,27 +719,65 @@
     throw new Error('Gzip no soportado');
   }
 
+  function activateFromAlliedBarObj(barObj, usePhysicalTokens, qrOverrideMap = null, rawQrPayload = '') {
+    const bar = mapSheetBarRecord(barObj);
+    if (bar.estado === 'INACTIVO') {
+      return { ok: false, error: `El establecimiento "${bar.name}" no tiene convenio VIP activo actualmente.` };
+    }
+    const validUntil = bar.valid_until || String(qrOverrideMap?.valid_until || '2027-12-31');
+    const expParts = validUntil.split('-').map(Number);
+    if (expParts.length === 3) {
+      const endMs = new Date(expParts[0], expParts[1] - 1, expParts[2], 23, 59, 59).getTime();
+      if (trueNowMs() > endMs) {
+        return { ok: false, error: `La licencia VIP de "${bar.name}" venció el ${validUntil}.` };
+      }
+    }
+    const qrVars = (qrOverrideMap && qrOverrideMap.variables && typeof qrOverrideMap.variables === 'object')
+      ? qrOverrideMap.variables
+      : {};
+    const vars = { bar_name: bar.name, ...qrVars, ...(bar.variables || {}) };
+    const cleanFeatures = (bar.features_enabled || ['barra', 'mecato', 'instagram', 'social_vip'])
+      .map(String)
+      .filter((f) => f !== 'picante_vip');
+
+    if (rawQrPayload) {
+      recordPwaScannedBar(bar, rawQrPayload);
+    }
+
+    return activateBarSession({
+      barId: bar.bar_id || String(qrOverrideMap?.bar_id || 'BAR-VIP'),
+      barName: bar.name,
+      validUntil,
+      featuresEnabled: cleanFeatures,
+      variables: vars,
+      waiterQrHash: bar.waiter_qr_hash || String(qrOverrideMap?.waiter_qr_hash || ''),
+      lockHours: bar.session_lock_hours || 12,
+      usePhysicalTokens
+    });
+  }
+
   async function processRawVipPayload(rawInput, usePhysicalTokens) {
-    let trimmed = (rawInput || '').trim();
+    const originalTrimmed = (rawInput || '').trim();
+    let trimmed = originalTrimmed;
     if (!trimmed) return { ok: false, error: 'Ingresa un código o escanea el QR de la mesa.' };
 
-    // Si el QR contiene una URL completa con ?qr=... o ?code=...
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      try {
-        const u = new URL(trimmed);
-        const param = u.searchParams.get('qr') || u.searchParams.get('p') || u.searchParams.get('code');
-        if (param) trimmed = param.trim();
-      } catch (_) {}
-    }
+    trimmed = unwrapQrTokenStr(trimmed);
 
     if (hasClockRollbackDetected()) {
       return { ok: false, error: 'Se detectó alteración manual en la fecha/hora del teléfono. Activa la hora automática.' };
     }
 
+    // Intentar sincronizar catálogo vivo de Bares_Aliados desde Google Sheets (<1.5s)
+    await fetchServerClockAndBars(1500);
+    const mergedBars = getMergedPwaKnownBars();
     const upper = trimmed.toUpperCase();
 
-    // 1. Bar Piloto Oficial ("La Fórmula VIP")
+    // 1. Bar Piloto Oficial ("La Fórmula VIP" - priorizando ficha viva en Sheets si existe)
     if (upper === 'VIP-FORMULA' || upper === 'VIPFORMULA' || upper === 'FORMULA-VIP') {
+      const pilotCloud = findPwaMatchingBar(mergedBars, { barId: 'BAR-LA-FORMULA-VIP-BOG-01', rawInput: upper });
+      if (pilotCloud) {
+        return activateFromAlliedBarObj(pilotCloud, usePhysicalTokens);
+      }
       return activateBarSession({
         barId: 'BAR-LA-FORMULA-VIP-BOG-01',
         barName: 'La Fórmula VIP',
@@ -618,11 +844,24 @@
       }
     }
 
+    // 3. Respaldo mutuo por código de respaldo o QR registrado (qr_actual / qr_anterior)
+    const matchedStoredBar =
+      findPwaMatchingBar(mergedBars, { rawInput: originalTrimmed }) ||
+      findPwaMatchingBar(mergedBars, { rawInput: trimmed });
+    if (matchedStoredBar) {
+      return activateFromAlliedBarObj(
+        matchedStoredBar,
+        usePhysicalTokens,
+        null,
+        trimmed.length >= 20 ? originalTrimmed : ''
+      );
+    }
+
     if (!trimmed.startsWith('{') && trimmed.length < 20) {
       return { ok: false, error: 'Código o llave de respaldo no válida.' };
     }
 
-    // 3. Decodificar JSON directo, Base64+Gzip o Base64 plano
+    // 4. Decodificar JSON directo, Base64+Gzip o Base64 plano
     let map = null;
     try {
       if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -653,6 +892,12 @@
       }
     }
 
+    // Fusión en vivo con Google Sheets (si el bar existe en Bares_Aliados, aplica ficha actualizada)
+    const cloudBar = findPwaMatchingBar(mergedBars, { barId });
+    if (cloudBar) {
+      return activateFromAlliedBarObj(cloudBar, usePhysicalTokens, map, originalTrimmed);
+    }
+
     const expParts = validUntil.split('-').map(Number);
     if (expParts.length === 3) {
       const endMs = new Date(expParts[0], expParts[1] - 1, expParts[2], 23, 59, 59).getTime();
@@ -672,6 +917,22 @@
     }
 
     const lockHours = Math.max(1, Math.min(24, Number(map.session_lock_hours) || 12));
+
+    recordPwaScannedBar({
+      bar_id: barId,
+      name: barName,
+      city: 'Colombia',
+      instagram: vars.ig_bar || '',
+      promo: vars.promo_noche || 'Zona VIP Gratis en Mesa',
+      valid_until: validUntil,
+      backup_code: backupCode,
+      session_lock_hours: lockHours,
+      waiter_qr_hash: String(map.waiter_qr_hash || ''),
+      features_enabled: cleanFeatures,
+      variables: vars,
+      qr_actual: originalTrimmed,
+      estado: 'ACTIVO'
+    }, originalTrimmed);
 
     return activateBarSession({
       barId,
@@ -725,8 +986,16 @@
 
   async function verifyWaiterQr(scannedText) {
     if (!activeSession) return false;
-    const trimmed = (scannedText || '').trim();
+    let trimmed = (scannedText || '').trim();
     if (!trimmed) return false;
+
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      try {
+        const u = new URL(trimmed);
+        const param = u.searchParams.get('pin') || u.searchParams.get('waiter') || u.searchParams.get('code');
+        if (param) trimmed = param.trim();
+      } catch (_) {}
+    }
 
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
@@ -741,9 +1010,14 @@
       } catch (_) {}
     }
 
-    if (trimmed.toUpperCase().includes('MESERO')) {
-      tel.lastWaiterId = trimmed.split(':')[0].trim();
-      return true;
+    if (trimmed.includes(':')) {
+      const parts = trimmed.split(':');
+      const pinPart = parts.slice(1).join(':').trim();
+      const pinHash = await sha256Hex(pinPart);
+      if (pinHash === activeSession.waiterQrHash || parts[0].toUpperCase().includes('MESERO')) {
+        tel.lastWaiterId = parts[0].trim() || 'Mesero Autorizado';
+        return true;
+      }
     }
 
     const directHash = await sha256Hex(trimmed);
@@ -751,6 +1025,12 @@
       tel.lastWaiterId = 'Mesero Autorizado';
       return true;
     }
+
+    if (trimmed.toUpperCase().includes('MESERO')) {
+      tel.lastWaiterId = 'Mesero Autorizado';
+      return true;
+    }
+
     return false;
   }
 
@@ -836,6 +1116,10 @@
   window.startFreshVipParty = function() {
     participants.forEach((p) => { p.drinks = 0; p.pendingShots = 0; p.completed = 0; });
     completedChallengeTurnsCount = 0;
+    isHallOfFameSweeping = false;
+    debtPauseParticipantId = null;
+    if ($('btnOpenPodium')) $('btnOpenPodium').classList.remove('sweep-yellow');
+    closeModal('debtPauseModal');
     nonRepeatHistoryIds.clear();
     eliminatedIds.clear();
     activeJudgeId = null;
@@ -1177,6 +1461,11 @@
   }
 
   function triggerSpin() {
+    const pausedDebtor = getPwaDebtPauseParticipant();
+    if (pausedDebtor) {
+      openPwaDebtPauseModal();
+      return;
+    }
     if (!activeSession || isSpinning || winningSlice) return;
     const slices = getActiveSlices();
     if (slices.length === 0) {
@@ -1499,11 +1788,10 @@
       };
     }
 
-    let jOp = 0.80, jLbl = '⚖️ JUEZ', jCls = '';
+    let jOp = 0.40, jLbl = '⚖️ JUEZ', jCls = '';
     if (isModalView) {
-      if (isDuo && !activeJudgeName) { jOp = 0.40; }
-      else if (activeChallengeUsesJudgeRole && activeJudgeName) { jOp = 1.0; jCls = 'highlight-gold'; }
-      else { jOp = 0.90; }
+      if (activeChallengeUsesJudgeRole && activeJudgeName) { jOp = 1.0; jCls = 'highlight-gold'; }
+      else { jOp = 0.40; }
     } else if (activeChallengeUsesJudgeRole && activeJudgeName && !isSpinning) {
       jOp = 1.0; jCls = 'highlight-gold';
     }
@@ -1751,12 +2039,66 @@
     '¡Alerta de jueces! ¿Están cobrando completos los retos o les dio pesar? ¡Hora de desquitarse con justicia!'
   ];
 
+  function getPwaDebtPauseParticipant() {
+    if (debtPauseParticipantId) {
+      const exact = participants.find((p) => p.id === debtPauseParticipantId && (p.pendingShots || 0) >= 3);
+      if (exact) return exact;
+    }
+    return participants.find((p) => p.active && (p.pendingShots || 0) >= 3) || null;
+  }
+
+  function openPwaDebtPauseModal() {
+    const p = getPwaDebtPauseParticipant();
+    const modal = $('debtPauseModal');
+    const card = $('debtPauseModalCard');
+    if (!p || !modal || !card) {
+      if (modal) modal.style.display = 'none';
+      return;
+    }
+    const avatarHtml = p.photoDataUrl
+      ? `<img src="${p.photoDataUrl}" alt="${p.name}" style="width:128px;height:128px;border-radius:50%;object-fit:cover;border:4px solid #ffd700;box-shadow:0 0 24px rgba(255,215,0,0.5);">`
+      : `<div style="width:128px;height:128px;border-radius:50%;background:${p.color};border:4px solid #ffd700;box-shadow:0 0 24px rgba(255,215,0,0.5);display:inline-flex;align-items:center;justify-content:center;font-size:44px;font-weight:900;color:#fff;">${getInitials(p.name)}</div>`;
+
+    card.innerHTML = `
+      <div style="text-align:center;">
+        <div style="display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(255,59,92,0.18);border:1px solid rgba(255,59,92,0.7);color:#ff4d6d;font-size:11.5px;font-weight:900;margin-bottom:14px;">
+          🚨 JUEGO EN PAUSA • ¡ESTÁS EN DEUDA!
+        </div>
+        <div style="margin-bottom:10px;">${avatarHtml}</div>
+        <div style="font-size:22px;font-weight:900;color:#fff;">${p.name}</div>
+        <div style="display:inline-block;margin-top:6px;padding:4px 12px;border-radius:10px;background:rgba(255,215,0,0.16);border:1px solid rgba(255,215,0,0.55);color:#ffd700;font-size:12px;font-weight:900;">
+          🥃 Debe ${p.pendingShots} copas / shots acumulados
+        </div>
+        <div style="margin:14px 0 16px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,0.05);border:1px solid var(--border);font-size:13px;line-height:1.45;color:var(--subtext);">
+          <strong style="color:#fff;">Toda la mesa es Juez en este momento.</strong><br>
+          ${p.name} debe tomar sus ${p.pendingShots} copas/shots pendientes ahora o pedir una nueva ronda de trago para toda la mesa antes de continuar girando.
+        </div>
+        <button class="btn-gold" type="button" style="background:#10b981;color:#052e16;width:100%;" onclick="confirmPwaDebtPausePaid()">
+          ✓ Confirmar que cumplió
+        </button>
+      </div>
+    `;
+    modal.style.display = 'flex';
+  }
+
+  window.confirmPwaDebtPausePaid = function() {
+    const p = getPwaDebtPauseParticipant();
+    if (p) p.pendingShots = 0;
+    debtPauseParticipantId = null;
+    closeModal('debtPauseModal');
+    renderFloatingBubbles();
+    syncTopAndBottomControlsUI();
+    speakText('¡Deuda saldada! Continúa la fiesta.');
+    showToast('🎉 Deuda saldada. ¡A seguir girando!');
+  };
+
   window.dismissWinner = function(completed, judgePenalty = false) {
     clearInterval(challengeTimerInterval);
     challengeTimerRunning = false;
     stopSpeech();
     lastActivityPerf = performance.now();
     let wasChallengeTurn = false;
+    let triggeredDebtor = null;
     if (winningSlice && !winningSlice.isWildcard) {
       if (completed && currentChallenge) {
         wasChallengeTurn = true;
@@ -1764,6 +2106,10 @@
         winningSlice.participant.drinks += judgePenalty ? (baseDrinks + 1) : baseDrinks;
         if (judgePenalty) {
           winningSlice.participant.pendingShots = (winningSlice.participant.pendingShots || 0) + 1;
+          if (winningSlice.participant.pendingShots >= 3) {
+            debtPauseParticipantId = winningSlice.participant.id;
+            triggeredDebtor = winningSlice.participant;
+          }
         } else {
           winningSlice.participant.completed += 1;
         }
@@ -1780,13 +2126,22 @@
     renderRoleDrums();
     drawRouletteWheel();
 
+    if (triggeredDebtor) {
+      openPwaDebtPauseModal();
+      setTimeout(() => {
+        speakText(`¡Atención mesa! ${triggeredDebtor.name} llegó a ${triggeredDebtor.pendingShots} copas pendientes. Juego en pausa: toda la mesa es juez hasta que cumpla.`);
+      }, 220);
+    }
+
     if (wasChallengeTurn && !isSoloSorteo && completedChallengeTurnsCount > 0 && completedChallengeTurnsCount % 10 === 0) {
       const idx = ((completedChallengeTurnsCount / 10) - 1) % JUDGE_TEN_TURN_PHRASES.length;
       const debtors = participants.filter((p) => p.active && (p.pendingShots || 0) > 0);
       const debtReport = debtors.length > 0
         ? ` Deudas pendientes en el Salón de la Fama: ${debtors.map((d) => `${d.name} debe ${d.pendingShots} ${d.pendingShots === 1 ? 'shot' : 'shots'}`).join(', ')}.`
         : ' En el Salón de la Fama nadie tiene shots pendientes, ¡mesa al día!';
-      setTimeout(() => speakText(`${JUDGE_TEN_TURN_PHRASES[idx]}${debtReport}`), 250);
+      isHallOfFameSweeping = true;
+      if ($('btnOpenPodium')) $('btnOpenPodium').classList.add('sweep-yellow');
+      setTimeout(() => speakText(`${JUDGE_TEN_TURN_PHRASES[idx]}${debtReport}`), triggeredDebtor ? 400 : 250);
     }
   };
 
@@ -1798,6 +2153,8 @@
 
   // --- FLUJO DE SALIDA VOLUNTARIA [ ✕ ]: VOZ @By4K.app + PODIO + CONFIRMACIÓN ---
   function openPodiumModal(isVipExitFlow) {
+    isHallOfFameSweeping = false;
+    if ($('btnOpenPodium')) $('btnOpenPodium').classList.remove('sweep-yellow');
     const active = participants.filter((p) => p.active);
     const byComp = [...active].sort((a, b) => b.completed - a.completed);
     const byDrinks = [...active].sort((a, b) => b.drinks - a.drinks);
@@ -1874,12 +2231,20 @@
   window.clearPwaPendingShots = function(id, isExit) {
     const p = participants.find((x) => x.id === id);
     if (p) p.pendingShots = 0;
+    if (debtPauseParticipantId === id) {
+      debtPauseParticipantId = null;
+      closeModal('debtPauseModal');
+    }
     openPodiumModal(isExit);
   };
 
   window.resetNightScores = function() {
     participants.forEach((p) => { p.drinks = 0; p.pendingShots = 0; p.completed = 0; p.swapsLeft = 2; });
     completedChallengeTurnsCount = 0;
+    isHallOfFameSweeping = false;
+    debtPauseParticipantId = null;
+    if ($('btnOpenPodium')) $('btnOpenPodium').classList.remove('sweep-yellow');
+    closeModal('debtPauseModal');
     closeModal('infoModal');
     showToast('🎉 Marcadores reiniciados a cero');
   };
@@ -2154,8 +2519,7 @@
       const style = p.photoDataUrl
         ? `background-image:url('${p.photoDataUrl}');color:${p.color};`
         : `background:${p.color};color:${p.color};`;
-      const badge = isJudge ? `<span class="bubble-judge-badge">⚖️</span>` : '';
-      return `<div class="floating-bubble ${isJudge ? 'is-judge' : ''}" data-bidx="${i}" style="${style}">${p.photoDataUrl ? '' : `<span style="color:#fff;">${getInitials(p.name)}</span>`}${badge}</div>`;
+      return `<div class="floating-bubble ${isJudge ? 'is-judge' : ''}" data-bidx="${i}" style="${style}">${p.photoDataUrl ? '' : `<span style="color:#fff;">${getInitials(p.name)}</span>`}</div>`;
     }).join('');
   }
 
