@@ -1,7 +1,23 @@
 (() => {
   'use strict';
 
-  const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbzrv9hrfcp9m273JQkSlR2TfVSpN6qHTJVEHnWWDeJRinK1WaNgm25_pPBFkZH3yqrK/exec';
+  const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbzTHYYvhtzg16MWOXPvjN2KCHDDkvAF6MMKKk6f4eoOXdEp6-9Jbaxi0JRLfxgDBK5W/exec';
+
+  function normalizeIsoDate(raw, fallback = '2027-12-31') {
+    const s = String(raw || '').trim();
+    if (!s) return fallback;
+    const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+    const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    const jsM = s.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\s+(\d{4})\b/i);
+    if (jsM) {
+      const mMap = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+      const mon = mMap[jsM[1].toLowerCase()];
+      if (mon) return `${jsM[3]}-${mon}-${jsM[2].padStart(2, '0')}`;
+    }
+    return s;
+  }
   const HMAC_SECRET = 'BY4K_SECURE_TELEMETRY_KEY_2026';
   const SECURE_SALT = 'RULETA_VIP_BY4K_SECURE_SALT_V1';
 
@@ -512,7 +528,7 @@
       direccion: String(m.direccion || m.address || '').trim(),
       instagram: String(m.instagram || m.ig || '').trim(),
       promo: String(m.promo || m.amenidades || 'Zona VIP Gratis en Mesa').trim(),
-      valid_until: String(m.valid_until || m.validUntil || '2027-12-31').trim(),
+      valid_until: normalizeIsoDate(m.valid_until || m.validUntil),
       backup_code: String(m.backup_code || m.backupCode || '').trim().toUpperCase(),
       session_lock_hours: Math.max(1, Math.min(24, Number(m.session_lock_hours) || 12)),
       waiter_qr_hash: String(m.waiter_qr_hash || m.waiterQrHash || '').trim(),
@@ -724,7 +740,7 @@
     if (bar.estado === 'INACTIVO') {
       return { ok: false, error: `El establecimiento "${bar.name}" no tiene convenio VIP activo actualmente.` };
     }
-    const validUntil = bar.valid_until || String(qrOverrideMap?.valid_until || '2027-12-31');
+    const validUntil = normalizeIsoDate(bar.valid_until || qrOverrideMap?.valid_until);
     const expParts = validUntil.split('-').map(Number);
     if (expParts.length === 3) {
       const endMs = new Date(expParts[0], expParts[1] - 1, expParts[2], 23, 59, 59).getTime();
@@ -898,11 +914,12 @@
       return activateFromAlliedBarObj(cloudBar, usePhysicalTokens, map, originalTrimmed);
     }
 
-    const expParts = validUntil.split('-').map(Number);
+    const normExp = normalizeIsoDate(validUntil);
+    const expParts = normExp.split('-').map(Number);
     if (expParts.length === 3) {
       const endMs = new Date(expParts[0], expParts[1] - 1, expParts[2], 23, 59, 59).getTime();
       if (trueNowMs() > endMs) {
-        return { ok: false, error: `La licencia VIP de "${barName}" venció el ${validUntil}.` };
+        return { ok: false, error: `La licencia VIP de "${barName}" venció el ${normExp}.` };
       }
     }
 
